@@ -3,8 +3,10 @@ package com.proxmoxmobile.data.backup
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Storage
 import com.proxmoxmobile.data.model.StorageContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,12 +93,27 @@ class BackupRepositoryTest {
         assertEquals("Node name is required", (result as BackupResult.Error).message)
     }
 
+    @Test
+    fun getBackupInventory_doesNotConvertCancellationIntoPartialSuccess() {
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                BackupRepository(
+                    FakeBackupApi(
+                        failingStorageNames = setOf("local"),
+                        storageException = CancellationException("cancelled")
+                    )
+                ).getBackupInventory("pve")
+            }
+        }
+    }
+
     private class FakeBackupApi(
         private val storages: List<Storage> = listOf(storage()),
         private val backupsByStorage: Map<String, List<StorageContent>> = mapOf(
             "local" to listOf(backup())
         ),
-        private val failingStorageNames: Set<String> = emptySet()
+        private val failingStorageNames: Set<String> = emptySet(),
+        private val storageException: Exception = RuntimeException("storage unavailable")
     ) : BackupApi {
         val contentRequests = mutableListOf<String>()
 
@@ -110,7 +127,7 @@ class BackupRepositoryTest {
         ): ApiResponse<List<StorageContent>> {
             contentRequests += storageName
             if (storageName in failingStorageNames) {
-                throw RuntimeException("storage unavailable")
+                throw storageException
             }
             return ApiResponse(backupsByStorage[storageName].orEmpty())
         }

@@ -6,13 +6,22 @@ import com.proxmoxmobile.data.security.ServerCertificateInfo
 import com.proxmoxmobile.data.security.UntrustedServerCertificateException
 import com.proxmoxmobile.data.session.AuthSessionService
 import com.proxmoxmobile.data.session.SessionManager
+import com.proxmoxmobile.data.session.SessionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class AuthSessionController(
     private val sessionManager: AuthSessionService = SessionManager()
 ) {
+    private val sessionJob = SupervisorJob()
+    private val sessionScope = CoroutineScope(sessionJob + Dispatchers.Default)
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
@@ -34,10 +43,31 @@ class AuthSessionController(
     private val _untrustedServerCertificate = MutableStateFlow<ServerCertificateInfo?>(null)
     val untrustedServerCertificate: StateFlow<ServerCertificateInfo?> = _untrustedServerCertificate.asStateFlow()
 
+    private val _sessionExpired = MutableStateFlow(false)
+    val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
+
+    init {
+        sessionScope.launch {
+            sessionManager.sessionState.collectLatest { state ->
+                when (state) {
+                    SessionState.Expired -> {
+                        clearSessionState()
+                        _currentServer.value = null
+                        _sessionExpired.value = true
+                        _errorMessage.value = "Session expired - please login again"
+                    }
+                    SessionState.SignedOut -> clearSessionState()
+                    is SessionState.Authenticated -> Unit
+                }
+            }
+        }
+    }
+
     suspend fun authenticate(serverConfig: ServerConfig): Boolean {
         _isLoading.value = true
         _errorMessage.value = null
         _untrustedServerCertificate.value = null
+        _sessionExpired.value = false
 
         try {
             val result = sessionManager.authenticate(serverConfig)
@@ -60,6 +90,10 @@ class AuthSessionController(
                     false
                 }
             )
+        } catch (e: CancellationException) {
+            clearSessionState()
+            sessionManager.logout()
+            throw e
         } catch (e: Exception) {
             clearSessionState()
             _errorMessage.value = "❌ Network error: ${e.message}"
@@ -109,9 +143,14 @@ class AuthSessionController(
     fun logout() {
         clearSessionState()
         _currentServer.value = null
+        _sessionExpired.value = false
         _errorMessage.value = null
         _untrustedServerCertificate.value = null
         sessionManager.logout()
+    }
+
+    fun close() {
+        sessionJob.cancel()
     }
 
     private fun clearSessionState() {

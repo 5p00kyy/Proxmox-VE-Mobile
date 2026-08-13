@@ -2,31 +2,32 @@
 
 `Proxmox VE Mobile` is an Android client for browsing and operating a Proxmox VE environment from a phone or tablet.
 
-The current beta line is focused on common mobile operator workflows: login, secure connection handling, dashboard visibility, node navigation, VM/LXC lifecycle actions, task follow-up, and read-only infrastructure inspection. It is a single-module Kotlin/Jetpack Compose app that is moving from screen-owned Retrofit calls toward repository-backed feature slices. This README describes the repository as it exists today rather than the intended end state.
+The current beta line is focused on common mobile operator workflows: login, secure connection handling, dashboard visibility, node navigation, VM/LXC lifecycle actions, task follow-up, and read-only infrastructure inspection. It is a single-module Kotlin/Jetpack Compose app built around repository-backed feature slices. This README describes the repository as it exists today rather than the intended end state.
 
 ## Beta Release
 
-The planned first official beta is `v0.1.0-beta.1`.
+The current public beta is `v0.1.0-beta.2`.
 
-Distribution plan:
+Distribution:
 
-- GitHub Releases will be the first beta download path.
-- The beta APK will be attached to the release once automated gates and first-beta smoke QA pass.
-- Play Store and F-Droid packaging are deferred until after the first GitHub beta.
+- GitHub Releases is the current beta download path.
+- Signed beta APKs are attached after automated gates and smoke QA pass.
+- Play Store and F-Droid packaging remain deferred while the GitHub beta line is stabilized.
 
-Supported environment targets for the first beta:
+Supported beta environment targets:
 
 - Android API 24 or newer.
 - Proxmox VE 8.x is the primary smoke-test target.
 - Standalone nodes and small clusters are in scope.
-- Proxmox Backup Server management is not in scope for the first beta.
+- Proxmox Backup Server management is not in scope for the current beta line.
+- Proxmox VE 9 compatibility is under validation and is not yet a supported release claim.
 
 ### Installing A Beta APK
 
-When `v0.1.0-beta.1` is published:
+To install `v0.1.0-beta.2`:
 
-1. Open the GitHub Release for the beta tag.
-2. Download the attached `proxmox-ve-mobile-v0.1.0-beta.1-release.apk`.
+1. Open the GitHub Release for `v0.1.0-beta.2`.
+2. Download the attached `proxmox-ve-mobile-v0.1.0-beta.2-release.apk`.
 3. Confirm the release notes identify the APK as a signed beta build.
 4. On Android, allow installation from the browser or file manager you used to download the APK.
 5. Open the APK and follow the Android install prompt.
@@ -35,7 +36,7 @@ Only install APKs attached to this repository's GitHub Releases. Debug APKs and 
 
 ## Screenshots
 
-Screenshots and short screen recordings are useful for `v0.1.0-beta.1`, but they should be omitted if public-safe captures are not available. Good captures include:
+Screenshots and short screen recordings are useful for beta releases, but they should be omitted if public-safe captures are not available. Good captures include:
 
 - Login with the TLS/fingerprint controls visible, using non-sensitive sample host text.
 - Dashboard with generic or disposable lab resources only.
@@ -61,7 +62,7 @@ Localization is resource-based through Android `strings.xml` files. New locale a
 
 ## Current Status
 
-What appears to work from code inspection:
+Implemented beta capabilities:
 
 - Manual login against a user-supplied Proxmox host and port.
 - Password or API token login against a user-supplied Proxmox host and port.
@@ -83,21 +84,21 @@ What is clearly incomplete or only partially implemented:
 
 - Some screens remain placeholders or read-only while planned workflows are built deliberately.
 - Some settings are local UI state only and are not persisted or wired into runtime behavior.
-- Advanced actions such as node reboot/shutdown/shell, backup mutation, user mutation, VM console/configuration editing, and container detail resource/console operations are outside the first beta scope.
+- Advanced actions such as node reboot/shutdown/shell, backup mutation, user mutation, VM console/configuration editing, and container detail resource/console operations are outside the current beta scope.
 - Backup, user, settings, and LXC-detail controls that are outside beta scope are disabled or labeled read-only rather than presented as working.
 - The explicit insecure TLS fallback is debug-only; SHA-256 certificate fingerprint pinning is available for self-signed servers and should be preferred.
-- Unit test coverage exists for session/auth, dashboard, node, VM, LXC, task, network, storage, user, backup, security, and localization seams, but broader unit, instrumentation, and screenshot test coverage is still missing.
+- Unit coverage exists for session/auth, dashboard, node, VM, LXC, task, network, storage, user, backup, security, and localization seams. Fake-backed Compose instrumentation smoke covers critical routes and lifecycle states; broader UI, screenshot, and live-environment coverage remains incomplete.
 
 ## Known Limitations
 
-These limitations are expected for `v0.1.0-beta.1` and should be reflected in release notes:
+These limitations apply to the current `v0.1.0-beta.2` release and should be reflected in release notes:
 
-- Guest console access is outside first beta scope.
-- VM and LXC configuration editing is outside first beta scope.
-- Snapshot create, delete, and rollback are outside first beta scope.
-- Backup create, restore, download, and delete are outside first beta scope.
-- User create, edit, and delete flows are outside first beta scope.
-- Node reboot, shutdown, shell, and advanced service actions are outside first beta scope.
+- Guest console access is outside the current beta scope.
+- VM and LXC configuration editing is outside the current beta scope.
+- Snapshot create, delete, and rollback are outside the current beta scope.
+- Backup create, restore, download, and delete are outside the current beta scope.
+- User create, edit, and delete flows are outside the current beta scope.
+- Node reboot, shutdown, shell, and advanced service actions are outside the current beta scope.
 - Storage, network, user, backup, and cluster areas are primarily read-only.
 - TFA-specific password login handling is not complete; API token login is the preferred beta workaround where appropriate.
 - First-beta smoke QA is required before the beta is tagged; the broader validation matrix continues after the first public beta.
@@ -115,7 +116,7 @@ These limitations are expected for `v0.1.0-beta.1` and should be reflected in re
 
 ## Architecture
 
-The project is currently lightweight rather than strongly layered:
+The project uses repository-backed feature slices in a single Android module:
 
 - `presentation/`: Compose screens, navigation, and `MainViewModel`
 - `data/api/`: Retrofit API definitions plus authentication/client setup
@@ -125,7 +126,7 @@ The project is currently lightweight rather than strongly layered:
 - `presentation/auth/`: authentication UI state/session controller
 - `data/dashboard/`, `data/node/`, `data/vm/`, `data/lxc/`, `data/task/`, `data/network/`, `data/storage/`, `data/user/`, `data/backup/`, `data/cluster/`: first repository-backed vertical slices
 
-The app is moving toward repository-backed feature slices. Dashboard, node detail, VM list/detail, LXC list/detail, tasks, network, storage, users, backups, and cluster status now use dedicated repositories and feature ViewModels. VM detail now includes read-only configuration and snapshot data through the repository path. Authentication state/API-service access now sits behind `AuthSessionController`, saved login data sits behind `CredentialStore`, and `MainViewModel` still owns cached-node and global dialog concerns. Node detail now preserves node identity when opening VM, LXC, storage, network, and task views.
+Dashboard, node detail, VM list/detail, LXC list/detail, tasks, network, storage, users, backups, and cluster status use dedicated repositories and feature ViewModels. VM detail includes read-only configuration and snapshot data through the repository path. Authentication state/API-service access sits behind `AuthSessionController`, saved login data sits behind `CredentialStore`, and `MainViewModel` still owns cached-node and global dialog concerns that are scheduled for replacement. Node detail preserves node identity when opening VM, LXC, storage, network, and task views.
 
 ## Repository Layout
 
@@ -177,13 +178,13 @@ Typical commands in a real Android environment:
 For beta release candidates, run the consolidated gate:
 
 ```bash
-./scripts/beta-gate.sh v0.1.0-beta.1
+./scripts/beta-gate.sh v0.1.0-beta.2
 ```
 
 For the final pre-tag check, require completed smoke evidence in the same gate:
 
 ```bash
-REQUIRE_BETA_QA_COMPLETE=true ./scripts/beta-gate.sh v0.1.0-beta.1
+REQUIRE_BETA_QA_COMPLETE=true ./scripts/beta-gate.sh v0.1.0-beta.2
 ```
 
 To summarize manual beta smoke evidence while QA is in progress:
@@ -206,13 +207,13 @@ Android Studio/emulator smoke tests live under [`app/src/androidTest`](app/src/a
 
 These tests use placeholder data and do not connect to a Proxmox host. They may reinstall the debug APK or clear saved test credentials, so run them before or after manual logged-in smoke sessions rather than during one.
 
-The 2026-06-06 audit verified `test`, `lint`, and `assembleDebug` locally with JDK 17 and an Android SDK configured through environment variables. Unit coverage currently starts with the session/auth, node, VM, LXC, task, and localization seams; broader behavioral coverage is still needed.
+The project gate verifies `test`, `lint`, and `assembleDebug` with JDK 17 and an Android SDK. Unit tests cover the principal repository and ViewModel seams, and fake-backed Compose instrumentation smoke covers critical navigation and lifecycle paths. Live PVE 8/9 compatibility and broader visual coverage remain ongoing work.
 
 ## Project Workflow
 
-- Roadmap and recovery plan: [`docs/development-cycle-2026.md`](docs/development-cycle-2026.md)
-- Beta release plan: [`docs/beta-release-plan.md`](docs/beta-release-plan.md)
-- Current audit and feature status: [`docs/project-audit-2026-06-06.md`](docs/project-audit-2026-06-06.md)
+- Living roadmap: [`docs/development-cycle-2026.md`](docs/development-cycle-2026.md)
+- Historical first-beta release plan: [`docs/beta-release-plan.md`](docs/beta-release-plan.md)
+- Historical audit snapshot: [`docs/project-audit-2026-06-06.md`](docs/project-audit-2026-06-06.md)
 - Contributor guide: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Security policy: [`SECURITY.md`](SECURITY.md)
 - Changelog: [`CHANGELOG.md`](CHANGELOG.md)
@@ -244,17 +245,13 @@ Pull requests are expected to run `./gradlew test`, `./gradlew lint`, `./gradlew
 
 ## Known Gaps
 
-- Automated test coverage is narrow and currently focused on session/auth, dashboard, node, VM, LXC, task, network, storage, user, backup, security, and localization seams.
-- CI is present for build, lint, and unit tests.
+- Automated coverage includes unit tests across the principal data and presentation seams plus fake-backed Compose route smoke tests.
+- CI runs build, lint, unit tests, and instrumentation-source compilation; connected instrumentation execution remains a separate emulator/device gate.
 - Several dependencies and parts of the UI suggest abandoned or unfinished feature work.
 - Some settings remain planned or disabled until their runtime behavior is implemented.
 
-## Recommended Next Steps
+## Current Development Direction
 
-1. Verify the app on a real Android SDK/emulator and record which screens/actions actually succeed against a Proxmox instance.
-2. Validate the self-signed certificate guidance against real Proxmox appliances and reverse proxies.
-3. Execute the `v0.1.0-beta.1` smoke matrix and fix only beta blockers before tagging.
-4. Promote the changelog from `Unreleased` to `v0.1.0-beta.1` once QA evidence is collected.
-5. Continue moving deferred parity work into focused post-beta release trains.
+The 2026 revival and first two public betas established the repository, security, test, release, VM/LXC lifecycle, task, and read-only infrastructure foundation. Work now continues through the active release train in [`docs/development-cycle-2026.md`](docs/development-cycle-2026.md): finish session/client/error/API-contract reliability, then deliver snapshots, common guest edits, migration, backups, and guest creation as focused mobile workflows.
 
-For a concrete staged roadmap, see [`docs/revival-plan.md`](docs/revival-plan.md). For the broader product, refactor, QA, workflow, and community development cycle, see [`docs/development-cycle-2026.md`](docs/development-cycle-2026.md). For the first official beta checklist, see [`docs/beta-release-plan.md`](docs/beta-release-plan.md).
+The single living roadmap is [`docs/development-cycle-2026.md`](docs/development-cycle-2026.md). [`docs/revival-plan.md`](docs/revival-plan.md) and [`docs/beta-release-plan.md`](docs/beta-release-plan.md) are retained as historical records of the recovery and first-beta process.

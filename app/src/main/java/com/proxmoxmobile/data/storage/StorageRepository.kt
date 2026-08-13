@@ -1,12 +1,12 @@
 package com.proxmoxmobile.data.storage
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Storage
 import com.proxmoxmobile.data.model.StorageContent
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class StorageRepository(
     private val api: StorageApi
@@ -39,8 +39,17 @@ class StorageRepository(
     private suspend fun <T> runStorageRequest(block: suspend () -> T): StorageResult<T> {
         return try {
             StorageResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            StorageResult.Error(e.toStorageErrorMessage())
+            StorageResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Storage request failed",
+                    notFoundMessage = "Node or storage not found",
+                    isNotAuthenticated = { it is StorageNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -60,23 +69,6 @@ class StorageRepository(
             (used == null || used >= 0)
     }
 
-    private fun Exception.toStorageErrorMessage(): String {
-        return when (this) {
-            is StorageNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node or storage not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid storage request"
-            else -> message ?: "Storage request failed"
-        }
-    }
 }
 
 interface StorageApi {
@@ -109,7 +101,10 @@ class ProxmoxStorageApi(
 
 sealed class StorageResult<out T> {
     data class Success<T>(val data: T) : StorageResult<T>()
-    data class Error(val message: String) : StorageResult<Nothing>()
+    data class Error(val error: AppError) : StorageResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 class StorageNotAuthenticatedException : IllegalStateException("Not authenticated")

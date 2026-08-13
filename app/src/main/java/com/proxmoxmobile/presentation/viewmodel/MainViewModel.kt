@@ -38,6 +38,7 @@ class MainViewModel(
     val isLoading: StateFlow<Boolean> = authSessionController.isLoading
     val errorMessage: StateFlow<String?> = authSessionController.errorMessage
     val untrustedServerCertificate: StateFlow<ServerCertificateInfo?> = authSessionController.untrustedServerCertificate
+    val sessionExpired: StateFlow<Boolean> = authSessionController.sessionExpired
 
     private val _showConfirmationDialog = MutableStateFlow<ConfirmationDialog?>(null)
     val showConfirmationDialog: StateFlow<ConfirmationDialog?> = _showConfirmationDialog.asStateFlow()
@@ -137,5 +138,10 @@ class MainViewModel(
         viewModelScope.launch {
             authSessionController.logout()
         }
+    }
+
+    override fun onCleared() {
+        authSessionController.close()
+        super.onCleared()
     }
 }

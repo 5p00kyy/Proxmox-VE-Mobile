@@ -1,11 +1,11 @@
 package com.proxmoxmobile.data.user
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.User
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class UserRepository(
     private val api: UserApi
@@ -22,28 +22,20 @@ class UserRepository(
     private suspend fun <T> runUserRequest(block: suspend () -> T): UserResult<T> {
         return try {
             UserResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            UserResult.Error(e.toUserErrorMessage())
+            UserResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "User request failed",
+                    notFoundMessage = "User endpoint not found",
+                    isNotAuthenticated = { it is UserNotAuthenticatedException }
+                )
+            )
         }
     }
 
-    private fun Exception.toUserErrorMessage(): String {
-        return when (this) {
-            is UserNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "User endpoint not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid user request"
-            else -> message ?: "User request failed"
-        }
-    }
 }
 
 interface UserApi {
@@ -64,7 +56,10 @@ class ProxmoxUserApi(
 
 sealed class UserResult<out T> {
     data class Success<T>(val data: T) : UserResult<T>()
-    data class Error(val message: String) : UserResult<Nothing>()
+    data class Error(val error: AppError) : UserResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 class UserNotAuthenticatedException : IllegalStateException("Not authenticated")

@@ -2,6 +2,7 @@ package com.proxmoxmobile.data.security
 
 import com.proxmoxmobile.data.model.ServerConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.security.cert.CertificateException
@@ -69,9 +70,11 @@ object ServerCertificateProbe {
             return fallback
         }
 
-        return runCatching {
+        return try {
             UntrustedServerCertificateException(fetch(serverConfig))
-        }.getOrElse {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             fallback
         }
     }

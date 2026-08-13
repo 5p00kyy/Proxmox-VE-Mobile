@@ -1,8 +1,52 @@
 # Proxmox VE Mobile Development Cycle
 
-Date: 2026-06-06
+Created: 2026-06-06
 
-This plan turns the current project audit into a development cycle for rebuilding Proxmox VE Mobile as a credible open Android client. It is intentionally broader than a bug list: it covers product direction, refactor strategy, repo process, QA, community workflow, and staged feature delivery.
+Last updated: 2026-08-13
+
+This is the living product and delivery roadmap for Proxmox VE Mobile. It began as the 2026 revival plan and now records the completed beta foundation, the active release train, and later feature-parity work. New planning should update this document rather than introduce another reboot or competing roadmap.
+
+## Current Delivery Status
+
+The 2026 revival foundation shipped in `v0.1.0-beta.1` and `v0.1.0-beta.2`. Cycles 0, 2, and 3 are substantially complete: the public repository has repeatable CI and release gates, secure connection handling, repository-backed VM/LXC lifecycle slices, task follow-up, and broad read-only infrastructure visibility. Cycle 1 is partially complete because session ownership exists but client lifetime, expiration, TFA, permission discovery, and production logging still need hardening. Cycle 4 has node-aware routes and consistent feature screens in place but still needs resource-first navigation, adaptive layouts, and an accessibility pass.
+
+Development is continuing from that shipped baseline. This is not a second architecture revival, and the project should avoid broad package or module churn that does not directly enable a user workflow.
+
+### Active Release Train: Foundation Completion
+
+Target: next `0.1.x` beta on `dev`.
+
+Goal: close the remaining reliability gaps in the shipped foundation, then move directly into write-capable daily operations.
+
+Planned work, in delivery order:
+
+1. [x] Keep one authenticated API client per active session and discard it on logout or failed reauthentication.
+2. [x] Preserve coroutine cancellation and centralize actionable API/auth/permission error mapping.
+3. [ ] Add ticket expiration, renewal, and global unauthorized-session handling. Generation-aware global HTTP 401 invalidation is complete without automatic request replay; proactive expiration and safe ticket renewal remain.
+4. Validate API-token access through an authenticated capability endpoint and expose restricted-permission state honestly.
+5. Ground write endpoint declarations and DTO fixtures in the official PVE 8 and PVE 9 schemas.
+6. [x] Remove release HTTP logging and unused privileged manifest permissions.
+7. Replace cached-node and first-node assumptions with a cluster resource index and explicit resource identity.
+8. Add application-scoped task tracking so submitted operations survive navigation.
+
+Exit criteria:
+
+- One session owner supplies one authenticated client and invalidates it consistently.
+- Auth, permission, validation, TLS, network, and task failures are distinguishable to features.
+- Supported read operations have PVE 8 and PVE 9 contract fixtures plus recorded live-test coverage.
+- The next mutation can reuse established identity, confirmation, error, and task-follow-up paths.
+
+### Next Feature Train: Daily Operations
+
+After the foundation exit criteria are met, delivery should proceed as vertical user workflows rather than another generalized refactor:
+
+1. VM and LXC snapshot create, rollback, and delete.
+2. Common VM and LXC edits for CPU, memory, name/hostname, description, tags, and autostart.
+3. Guest migration.
+4. Backup creation through `vzdump`, followed by guarded restore.
+5. VM and LXC creation wizards with schema-backed validation and a final review step.
+
+Each mutation must submit through a repository, show its effective parameters and impact before confirmation, surface the returned UPID, and provide task completion or failure details.
 
 ## Executive Direction
 
@@ -143,7 +187,7 @@ This tier targets deeper desktop-web style administration, adapted for mobile:
 
 ## Development Cycle
 
-### Cycle 0: Stabilize The Project Baseline
+### Cycle 0: Stabilize The Project Baseline (Substantially Complete)
 
 Goal: make the repository honest, buildable, and safe to iterate.
 
@@ -167,7 +211,7 @@ Exit criteria:
 - CI blocks broken builds.
 - No visible button pretends to do something it cannot do.
 
-### Cycle 1: Security And Session Foundation
+### Cycle 1: Security And Session Foundation (Active Completion Work)
 
 Goal: centralize auth, credentials, API clients, and TLS policy before adding more features.
 
@@ -189,7 +233,7 @@ Exit criteria:
 - Feature screens no longer construct API services directly.
 - Security decisions are visible to the user and testable in code.
 
-### Cycle 2: First Clean Vertical Slice
+### Cycle 2: First Clean Vertical Slice (Substantially Complete)
 
 Goal: build one complete feature slice that becomes the template for the rest of the app.
 
@@ -212,7 +256,7 @@ Exit criteria:
 - The VM feature can be used as a copyable pattern for LXC, tasks, backups, and storage.
 - The screen contains no Retrofit knowledge and no hidden action state.
 
-### Cycle 3: LXC And Task Center
+### Cycle 3: LXC And Task Center (Substantially Complete)
 
 Goal: bring containers and task follow-up to the same quality level as the VM slice.
 
@@ -232,7 +276,7 @@ Exit criteria:
 - A user can see what happened after tapping an action.
 - Task failures are not reduced to generic toasts.
 
-### Cycle 4: Navigation And UX Overhaul
+### Cycle 4: Navigation And UX Overhaul (In Progress)
 
 Goal: make the app feel professional, dense enough for infrastructure work, and reliable on phones, tablets, and foldables.
 
@@ -524,7 +568,9 @@ Use a simple release path:
 
 Use Semantic Versioning for public releases and a Keep a Changelog style `CHANGELOG.md` with `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, and `Security` sections.
 
-## Twelve-Week Execution Plan
+## Revival Execution Record
+
+The original twelve-week sequence below is retained as historical context for the revival that produced the `0.1.x` beta foundation. It is not a new schedule and should not be restarted. Current work is governed by the active and next release trains near the top of this document.
 
 ### Week 1: Repository Recovery
 
@@ -632,7 +678,7 @@ A feature is done only when:
 - Proxmox task-returning operations expose task progress or task history.
 - The README, docs, or changelog are updated when user-visible behavior changes.
 
-## Immediate Backlog
+## Completed Revival Backlog
 
 1. [x] Add `.github/workflows/android.yml` with `test`, `lint`, and `assembleDebug`.
 2. [x] Add issue and PR templates.
@@ -691,6 +737,8 @@ A feature is done only when:
 55. [x] Add VM/LXC graceful shutdown lifecycle actions with task follow-up.
 56. [x] Distinguish graceful shutdown from force stop in lifecycle UI and confirmations.
 57. [ ] Validate TLS guidance against real Proxmox appliances and reverse proxies.
+
+The remaining TLS validation item is carried into the active release train. New implementation work should be tracked in the release train rather than extending this historical checklist indefinitely.
 
 ## Research Sources
 

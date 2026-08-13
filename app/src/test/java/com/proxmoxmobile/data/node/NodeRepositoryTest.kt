@@ -6,8 +6,10 @@ import com.proxmoxmobile.data.model.NodeMemory
 import com.proxmoxmobile.data.model.NodeStatus
 import com.proxmoxmobile.data.model.RootFS
 import com.proxmoxmobile.data.model.Swap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -99,12 +101,24 @@ class NodeRepositoryTest {
         assertEquals("Not authenticated", (result as NodeResult.Error).message)
     }
 
+    @Test
+    fun getNodeDetail_preservesCancellation() {
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                NodeRepository(FakeNodeApi(exception = CancellationException("cancelled")))
+                    .getNodeDetail("pve")
+            }
+        }
+    }
+
     private class FakeNodeApi(
-        private val status: NodeStatus = nodeStatus()
+        private val status: NodeStatus = nodeStatus(),
+        private val exception: Exception? = null
     ) : NodeApi {
         val requestedNodeNames = mutableListOf<String>()
 
         override suspend fun getNodeStatus(nodeName: String): ApiResponse<NodeStatus> {
+            exception?.let { throw it }
             requestedNodeNames += nodeName
             return ApiResponse(status)
         }

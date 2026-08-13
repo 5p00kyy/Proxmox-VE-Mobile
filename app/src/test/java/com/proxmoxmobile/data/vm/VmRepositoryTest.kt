@@ -3,9 +3,11 @@ package com.proxmoxmobile.data.vm
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.VirtualMachine
 import com.proxmoxmobile.data.model.VmSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -178,6 +180,21 @@ class VmRepositoryTest {
 
         assertTrue(result is VmResult.Error)
         assertEquals("VM not found", (result as VmResult.Error).message)
+    }
+
+    @Test
+    fun getVirtualMachineDetail_preservesCancellationWhileSearchingNodes() {
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                val repository = VmRepository(object : VmApi by FakeVmApi() {
+                    override suspend fun getVMStatus(nodeName: String, vmid: Int): ApiResponse<VirtualMachine> {
+                        throw CancellationException("cancelled")
+                    }
+                })
+
+                repository.getVirtualMachineDetail(nodeNames = listOf("pve-a", "pve-b"), vmid = 100)
+            }
+        }
     }
 
     @Test

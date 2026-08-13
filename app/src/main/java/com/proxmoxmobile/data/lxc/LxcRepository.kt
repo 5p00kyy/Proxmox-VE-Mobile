@@ -1,12 +1,12 @@
 package com.proxmoxmobile.data.lxc
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Container
 import com.proxmoxmobile.data.model.LxcSnapshot
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class LxcRepository(
     private val api: LxcApi
@@ -45,6 +45,8 @@ class LxcRepository(
                         )
                     }
                 } catch (e: LxcNotAuthenticatedException) {
+                    throw e
+                } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // Continue searching other cached nodes; the container may live elsewhere.
@@ -112,8 +114,17 @@ class LxcRepository(
     private suspend fun <T> runLxcRequest(block: suspend () -> T): LxcResult<T> {
         return try {
             LxcResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            LxcResult.Error(e.toLxcErrorMessage())
+            LxcResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Container request failed",
+                    notFoundMessage = "Node or container not found",
+                    isNotAuthenticated = { it is LxcNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -136,23 +147,6 @@ class LxcRepository(
         }.getOrDefault(false)
     }
 
-    private fun Exception.toLxcErrorMessage(): String {
-        return when (this) {
-            is LxcNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node or container not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid container request"
-            else -> message ?: "Container request failed"
-        }
-    }
 }
 
 private fun String.toProxmoxTaskIdOrNull(): String? {
@@ -229,7 +223,10 @@ class ProxmoxLxcApi(
 
 sealed class LxcResult<out T> {
     data class Success<T>(val data: T) : LxcResult<T>()
-    data class Error(val message: String) : LxcResult<Nothing>()
+    data class Error(val error: AppError) : LxcResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class LxcActionResult(

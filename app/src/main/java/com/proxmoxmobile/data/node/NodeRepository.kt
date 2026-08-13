@@ -1,11 +1,11 @@
 package com.proxmoxmobile.data.node
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.NodeStatus
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class NodeRepository(
     private val api: NodeApi
@@ -28,8 +28,17 @@ class NodeRepository(
     private suspend fun <T> runNodeRequest(block: suspend () -> T): NodeResult<T> {
         return try {
             NodeResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            NodeResult.Error(e.toNodeErrorMessage())
+            NodeResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Node request failed",
+                    notFoundMessage = "Node not found",
+                    isNotAuthenticated = { it is NodeNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -67,23 +76,6 @@ class NodeRepository(
         return runCatching { value() }.getOrNull().orEmpty()
     }
 
-    private fun Exception.toNodeErrorMessage(): String {
-        return when (this) {
-            is NodeNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid node request"
-            else -> message ?: "Node request failed"
-        }
-    }
 }
 
 interface NodeApi {
@@ -104,7 +96,10 @@ class ProxmoxNodeApi(
 
 sealed class NodeResult<out T> {
     data class Success<T>(val data: T) : NodeResult<T>()
-    data class Error(val message: String) : NodeResult<Nothing>()
+    data class Error(val error: AppError) : NodeResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class NodeDetail(

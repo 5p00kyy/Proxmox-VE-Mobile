@@ -21,7 +21,8 @@ import javax.net.ssl.X509TrustManager
 interface ProxmoxApiServiceFactory {
     fun createApiService(
         serverConfig: ServerConfig,
-        auth: ProxmoxAuth = ProxmoxAuth.None
+        auth: ProxmoxAuth = ProxmoxAuth.None,
+        onUnauthorized: () -> Unit = {}
     ): ProxmoxApiService
 }
 
@@ -33,11 +34,12 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
 
     override fun createApiService(
         serverConfig: ServerConfig,
-        auth: ProxmoxAuth
+        auth: ProxmoxAuth,
+        onUnauthorized: () -> Unit
     ): ProxmoxApiService {
         val retrofit = Retrofit.Builder()
             .baseUrl(serverConfig.baseUrl())
-            .client(createOkHttpClient(serverConfig, auth))
+            .client(createOkHttpClient(serverConfig, auth, onUnauthorized))
             .addConverterFactory(GsonConverterFactory.create(ProxmoxGsonFactory.create()))
             .build()
 
@@ -46,10 +48,10 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
 
     private fun createOkHttpClient(
         serverConfig: ServerConfig,
-        auth: ProxmoxAuth
+        auth: ProxmoxAuth,
+        onUnauthorized: () -> Unit
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
-            .addInterceptor(createLoggingInterceptor())
             .addInterceptor { chain ->
                 val original = chain.request()
                 val requestBuilder = original.newBuilder()
@@ -71,14 +73,25 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
 
                 chain.proceed(requestBuilder.method(original.method, original.body).build())
             }
+            .addInterceptor { chain ->
+                chain.proceed(chain.request()).also { response ->
+                    if (auth != ProxmoxAuth.None && response.code == 401) {
+                        onUnauthorized()
+                    }
+                }
+            }
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
 
+        if (BuildConfig.DEBUG) {
+            builder.addInterceptor(createLoggingInterceptor())
+        }
+
         val pinnedFingerprint = CertificateFingerprint.normalize(serverConfig.certificateFingerprint)
         if (serverConfig.useHttps && pinnedFingerprint != null) {
-            Log.i(TAG, "Using pinned certificate fingerprint for configured HTTPS server")
+            debugLog("Using pinned certificate fingerprint for configured HTTPS server")
             val trustManager = createPinnedTrustManager(pinnedFingerprint)
             val sslContext = SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf<TrustManager>(trustManager), null)
@@ -96,7 +109,7 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
                 }
         } else if (serverConfig.useHttps && !serverConfig.verifySsl) {
             TlsPolicy.requireInsecureTlsAllowed(BuildConfig.ALLOW_INSECURE_TLS)
-            Log.w(TAG, "SSL verification disabled for configured HTTPS server; debug-only trusted lab mode")
+            debugLog("SSL verification disabled for configured HTTPS server; debug-only trusted lab mode")
             val trustManager = createInsecureTrustManager()
             val sslContext = SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf<TrustManager>(trustManager), null)
@@ -118,6 +131,12 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
             redactHeader("Authorization")
             redactHeader("Cookie")
             redactHeader("CSRFPreventionToken")
+        }
+    }
+
+    private fun debugLog(message: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, message)
         }
     }
 

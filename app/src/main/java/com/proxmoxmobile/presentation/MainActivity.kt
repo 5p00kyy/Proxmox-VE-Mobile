@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.proxmoxmobile.BuildConfig
 import com.proxmoxmobile.presentation.navigation.ProxmoxNavHost
+import com.proxmoxmobile.presentation.navigation.Screen
 import com.proxmoxmobile.presentation.theme.ProxmoxTheme
 import com.proxmoxmobile.presentation.viewmodel.MainViewModel
 import com.proxmoxmobile.data.model.ServerConfig
@@ -27,6 +28,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val navController = rememberNavController()
             val viewModel: MainViewModel = viewModel()
+            val sessionExpired by viewModel.sessionExpired.collectAsState()
+
+            LaunchedEffect(sessionExpired) {
+                if (sessionExpired) {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
             
             LaunchedEffect(viewModel) {
                 viewModel.initialize(applicationContext)

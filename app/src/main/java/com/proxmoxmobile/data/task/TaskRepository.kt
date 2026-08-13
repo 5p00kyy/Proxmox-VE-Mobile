@@ -1,12 +1,12 @@
 package com.proxmoxmobile.data.task
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Task
 import com.proxmoxmobile.data.model.TaskLogEntry
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class TaskRepository(
     private val api: TaskApi
@@ -96,8 +96,17 @@ class TaskRepository(
     private suspend fun <T> runTaskRequest(block: suspend () -> T): TaskResult<T> {
         return try {
             TaskResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            TaskResult.Error(e.toTaskErrorMessage())
+            TaskResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Task request failed",
+                    notFoundMessage = "Task not found",
+                    isNotAuthenticated = { it is TaskNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -126,23 +135,6 @@ class TaskRepository(
         }.getOrDefault(false)
     }
 
-    private fun Exception.toTaskErrorMessage(): String {
-        return when (this) {
-            is TaskNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Task not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid task request"
-            else -> message ?: "Task request failed"
-        }
-    }
 }
 
 interface TaskApi {
@@ -221,7 +213,10 @@ class ProxmoxTaskApi(
 
 sealed class TaskResult<out T> {
     data class Success<T>(val data: T) : TaskResult<T>()
-    data class Error(val message: String) : TaskResult<Nothing>()
+    data class Error(val error: AppError) : TaskResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class TaskDetail(

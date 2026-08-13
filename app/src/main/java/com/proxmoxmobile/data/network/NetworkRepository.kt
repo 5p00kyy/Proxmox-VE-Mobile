@@ -1,11 +1,11 @@
 package com.proxmoxmobile.data.network
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.NetworkInterface
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class NetworkRepository(
     private val api: NetworkApi
@@ -23,8 +23,17 @@ class NetworkRepository(
     private suspend fun <T> runNetworkRequest(block: suspend () -> T): NetworkResult<T> {
         return try {
             NetworkResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            NetworkResult.Error(e.toNetworkErrorMessage())
+            NetworkResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Network request failed",
+                    notFoundMessage = "Node or network interface not found",
+                    isNotAuthenticated = { it is NetworkNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -32,23 +41,6 @@ class NetworkRepository(
         return iface.isNotBlank() && type.isNotBlank()
     }
 
-    private fun Exception.toNetworkErrorMessage(): String {
-        return when (this) {
-            is NetworkNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node or network interface not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid network request"
-            else -> message ?: "Network request failed"
-        }
-    }
 }
 
 interface NetworkApi {
@@ -69,7 +61,10 @@ class ProxmoxNetworkApi(
 
 sealed class NetworkResult<out T> {
     data class Success<T>(val data: T) : NetworkResult<T>()
-    data class Error(val message: String) : NetworkResult<Nothing>()
+    data class Error(val error: AppError) : NetworkResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 class NetworkNotAuthenticatedException : IllegalStateException("Not authenticated")

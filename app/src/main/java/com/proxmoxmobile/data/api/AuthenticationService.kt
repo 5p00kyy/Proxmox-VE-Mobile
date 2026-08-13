@@ -1,6 +1,7 @@
 package com.proxmoxmobile.data.api
 
 import android.util.Log
+import com.proxmoxmobile.BuildConfig
 import com.proxmoxmobile.data.model.LoginRequest
 import com.proxmoxmobile.data.model.LoginResponse
 import com.proxmoxmobile.data.model.ServerConfig
@@ -10,6 +11,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.net.UnknownServiceException
 import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 interface ProxmoxAuthenticationService {
     suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse>
@@ -33,16 +35,18 @@ class AuthenticationService(
     override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse> {
         val normalizedServerConfig = try {
             serverConfig.normalizedForConnection()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             return Result.failure(toUserFacingException(e))
         }
 
         return try {
-            Log.d(TAG, "Starting authentication request")
+            debugLog("Starting authentication request")
             
             validatePasswordConfig(normalizedServerConfig)
             
-            Log.d(TAG, "Creating API service and attempting login")
+            debugLog("Creating API service and attempting login")
             
             val apiService = createApiService(normalizedServerConfig)
             val loginRequest = LoginRequest(
@@ -51,18 +55,22 @@ class AuthenticationService(
                 realm = normalizedServerConfig.realm
             )
             
-            Log.d(TAG, "Sending login request")
+            debugLog("Sending login request")
             val response = apiService.login(loginRequest)
             
             if (response.data.ticket.isBlank()) {
                 throw IllegalStateException("Received empty authentication ticket")
             }
             
-            Log.d(TAG, "Login successful")
+            debugLog("Login successful")
             
             Result.success(response)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Authentication failed with exception", e)
+            if (BuildConfig.DEBUG) {
+                Log.e(TAG, "Authentication failed with exception", e)
+            }
             val fallback = toUserFacingException(e)
             Result.failure(
                 ServerCertificateProbe.toTrustPromptException(
@@ -102,5 +110,11 @@ class AuthenticationService(
         require(serverConfig.host.isNotBlank()) { "Host cannot be empty" }
         require(serverConfig.username.isNotBlank()) { "Username cannot be empty" }
         require(!serverConfig.password.isNullOrBlank()) { "Password cannot be empty" }
+    }
+
+    private fun debugLog(message: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, message)
+        }
     }
 }

@@ -1,13 +1,13 @@
 package com.proxmoxmobile.data.backup
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Backup
 import com.proxmoxmobile.data.model.Storage
 import com.proxmoxmobile.data.model.StorageContent
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class BackupRepository(
     private val api: BackupApi
@@ -34,10 +34,12 @@ class BackupRepository(
                                     backup = storageContent.toBackup()
                                 )
                             }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         storageErrors += BackupStorageError(
                             storageName = storage.storage,
-                            message = e.toBackupErrorMessage()
+                            message = e.toBackupError().message
                         )
                         emptyList()
                     }
@@ -58,8 +60,10 @@ class BackupRepository(
     private suspend fun <T> runBackupRequest(block: suspend () -> T): BackupResult<T> {
         return try {
             BackupResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            BackupResult.Error(e.toBackupErrorMessage())
+            BackupResult.Error(e.toBackupError())
         }
     }
 
@@ -88,22 +92,13 @@ class BackupRepository(
         )
     }
 
-    private fun Exception.toBackupErrorMessage(): String {
-        return when (this) {
-            is BackupNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Backup endpoint not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid backup request"
-            else -> message ?: "Backup request failed"
-        }
+    private fun Exception.toBackupError(): AppError {
+        return AppErrorMapper.from(
+            exception = this,
+            defaultMessage = "Backup request failed",
+            notFoundMessage = "Backup endpoint not found",
+            isNotAuthenticated = { it is BackupNotAuthenticatedException }
+        )
     }
 }
 
@@ -137,7 +132,10 @@ class ProxmoxBackupApi(
 
 sealed class BackupResult<out T> {
     data class Success<T>(val data: T) : BackupResult<T>()
-    data class Error(val message: String) : BackupResult<Nothing>()
+    data class Error(val error: AppError) : BackupResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class BackupInventory(

@@ -1,14 +1,14 @@
 package com.proxmoxmobile.data.dashboard
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Node
 import com.proxmoxmobile.data.task.TaskRepository
 import com.proxmoxmobile.data.task.TaskResult
 import com.proxmoxmobile.data.task.TaskSummary
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class DashboardRepository(
     private val api: DashboardApi,
@@ -40,8 +40,17 @@ class DashboardRepository(
     private suspend fun <T> runDashboardRequest(block: suspend () -> T): DashboardResult<T> {
         return try {
             DashboardResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            DashboardResult.Error(e.toDashboardErrorMessage())
+            DashboardResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Dashboard request failed",
+                    notFoundMessage = "Node endpoint not found",
+                    isNotAuthenticated = { it is DashboardNotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -56,23 +65,6 @@ class DashboardRepository(
         }.getOrDefault(false)
     }
 
-    private fun Exception.toDashboardErrorMessage(): String {
-        return when (this) {
-            is DashboardNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node endpoint not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid dashboard request"
-            else -> message ?: "Dashboard request failed"
-        }
-    }
 }
 
 interface DashboardApi {
@@ -105,7 +97,10 @@ class ProxmoxDashboardTaskSummarySource(
 
 sealed class DashboardResult<out T> {
     data class Success<T>(val data: T) : DashboardResult<T>()
-    data class Error(val message: String) : DashboardResult<Nothing>()
+    data class Error(val error: AppError) : DashboardResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class DashboardSnapshot(

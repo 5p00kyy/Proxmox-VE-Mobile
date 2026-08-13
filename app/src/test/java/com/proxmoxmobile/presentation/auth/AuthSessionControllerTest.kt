@@ -7,12 +7,18 @@ import com.proxmoxmobile.data.security.ServerCertificateInfo
 import com.proxmoxmobile.data.security.UntrustedServerCertificateException
 import com.proxmoxmobile.data.session.AuthSessionService
 import com.proxmoxmobile.data.session.AuthenticatedSession
+import com.proxmoxmobile.data.session.SessionState
 import java.lang.reflect.Proxy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,17 +118,62 @@ class AuthSessionControllerTest {
         assertNull(controller.errorMessage.value)
     }
 
+    @Test
+    fun expiredSessionClearsAuthenticationAndPublishesNavigationSignal() = runBlocking {
+        val serverConfig = serverConfig(password = null)
+        val session = ticketSession(serverConfig)
+        val service = FakeAuthSessionService(activeSession = session)
+        val controller = AuthSessionController(service)
+        controller.setAuthenticated(true)
+        controller.setCurrentServer(serverConfig)
+
+        service.expireSession()
+        repeat(20) {
+            if (controller.sessionExpired.value) return@repeat
+            delay(10)
+        }
+
+        assertTrue(controller.sessionExpired.value)
+        assertFalse(controller.isAuthenticated.value)
+        assertNull(controller.currentServer.value)
+        assertEquals("Session expired - please login again", controller.errorMessage.value)
+        controller.close()
+    }
+
+    @Test
+    fun authenticate_preservesCancellationAndResetsLoadingState() {
+        val service = FakeAuthSessionService(authenticateException = CancellationException("cancelled"))
+        val controller = AuthSessionController(service)
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                controller.authenticate(serverConfig(password = "secret"))
+            }
+        }
+
+        assertFalse(controller.isLoading.value)
+        assertNull(controller.errorMessage.value)
+        assertEquals(1, service.logoutCalls)
+    }
+
     private class FakeAuthSessionService(
         private val result: Result<AuthenticatedSession> = Result.failure(Exception("Not configured")),
-        var activeSession: AuthenticatedSession? = null
+        var activeSession: AuthenticatedSession? = null,
+        private val authenticateException: Exception? = null
     ) : AuthSessionService {
+        private val mutableSessionState = MutableStateFlow<SessionState>(SessionState.SignedOut)
+        override val sessionState: StateFlow<SessionState> = mutableSessionState
         var logoutCalls = 0
             private set
         var apiServiceCalls = 0
             private set
 
         override suspend fun authenticate(serverConfig: ServerConfig): Result<AuthenticatedSession> {
-            result.onSuccess { activeSession = it }
+            authenticateException?.let { throw it }
+            result.onSuccess {
+                activeSession = it
+                mutableSessionState.value = SessionState.Authenticated(it)
+            }
             return result
         }
 
@@ -138,6 +189,12 @@ class AuthSessionControllerTest {
         override fun logout() {
             logoutCalls += 1
             activeSession = null
+            mutableSessionState.value = SessionState.SignedOut
+        }
+
+        fun expireSession() {
+            activeSession = null
+            mutableSessionState.value = SessionState.Expired
         }
     }
 

@@ -1,12 +1,12 @@
 package com.proxmoxmobile.data.vm
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.VirtualMachine
 import com.proxmoxmobile.data.model.VmSnapshot
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class VmRepository(
     private val api: VmApi
@@ -42,6 +42,8 @@ class VmRepository(
                         )
                     }
                 } catch (e: NotAuthenticatedException) {
+                    throw e
+                } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // Continue searching other cached nodes; the VM may live elsewhere.
@@ -133,8 +135,17 @@ class VmRepository(
     private suspend fun <T> runVmRequest(block: suspend () -> T): VmResult<T> {
         return try {
             VmResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            VmResult.Error(e.toVmErrorMessage())
+            VmResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "VM request failed",
+                    notFoundMessage = "Node or VM not found",
+                    isNotAuthenticated = { it is NotAuthenticatedException }
+                )
+            )
         }
     }
 
@@ -190,23 +201,6 @@ class VmRepository(
         }
     }
 
-    private fun Exception.toVmErrorMessage(): String {
-        return when (this) {
-            is NotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                404 -> "Node or VM not found"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            is IllegalArgumentException -> message ?: "Invalid VM request"
-            else -> message ?: "VM request failed"
-        }
-    }
 }
 
 private fun String.toProxmoxTaskIdOrNull(): String? {
@@ -295,7 +289,10 @@ class ProxmoxVmApi(
 
 sealed class VmResult<out T> {
     data class Success<T>(val data: T) : VmResult<T>()
-    data class Error(val message: String) : VmResult<Nothing>()
+    data class Error(val error: AppError) : VmResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 data class VmActionResult(

@@ -1,5 +1,7 @@
 # Proxmox VE Mobile Revival Plan
 
+> Historical plan: the revival produced the `v0.1.0-beta.1` and `v0.1.0-beta.2` foundation. Active planning now lives in [`development-cycle-2026.md`](development-cycle-2026.md). This document is retained to explain the recovery decisions and should not be treated as a second active roadmap.
+
 This plan assumes the current repository remains a single Android app and focuses on getting it trustworthy, testable, and shippable before adding major new features.
 
 ## What Exists Today

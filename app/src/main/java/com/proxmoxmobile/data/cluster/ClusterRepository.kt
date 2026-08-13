@@ -1,11 +1,11 @@
 package com.proxmoxmobile.data.cluster
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.ClusterStatusEntry
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
-import javax.net.ssl.SSLHandshakeException
+import kotlinx.coroutines.CancellationException
 
 class ClusterRepository(
     private val api: ClusterApi
@@ -42,26 +42,19 @@ class ClusterRepository(
     private suspend fun <T> runClusterRequest(block: suspend () -> T): ClusterResult<T> {
         return try {
             ClusterResult.Success(block())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            ClusterResult.Error(e.toClusterErrorMessage())
+            ClusterResult.Error(
+                AppErrorMapper.from(
+                    exception = e,
+                    defaultMessage = "Cluster request failed",
+                    isNotAuthenticated = { it is ClusterNotAuthenticatedException }
+                )
+            )
         }
     }
 
-    private fun Exception.toClusterErrorMessage(): String {
-        return when (this) {
-            is ClusterNotAuthenticatedException -> "Not authenticated"
-            is retrofit2.HttpException -> when (code()) {
-                401 -> "Authentication required - please login again"
-                403 -> "Access forbidden - check permissions"
-                500 -> "Server error - please try again"
-                else -> "Proxmox API error: HTTP ${code()}"
-            }
-            is SSLHandshakeException -> "TLS certificate validation failed"
-            is UnknownHostException -> "Host not found"
-            is SocketTimeoutException -> "Connection timed out"
-            else -> message ?: "Cluster request failed"
-        }
-    }
 }
 
 interface ClusterApi {
@@ -100,7 +93,10 @@ data class ClusterNodeSummary(
 
 sealed class ClusterResult<out T> {
     data class Success<T>(val data: T) : ClusterResult<T>()
-    data class Error(val message: String) : ClusterResult<Nothing>()
+    data class Error(val error: AppError) : ClusterResult<Nothing>() {
+        constructor(message: String) : this(AppError.Unknown(message))
+        val message: String get() = error.message
+    }
 }
 
 class ClusterNotAuthenticatedException : IllegalStateException("Not authenticated")

@@ -1,5 +1,7 @@
 # Proxmox VE Mobile Beta Release Plan
 
+> Historical plan: this checklist produced `v0.1.0-beta.1`, which was superseded by `v0.1.0-beta.2`. Active priorities and release trains live in [`development-cycle-2026.md`](development-cycle-2026.md). Retain this document as release-process history, not current scheduling guidance.
+
 Target: `v0.1.0-beta.1`
 
 This plan defines the work required to turn the current revival baseline into the first official beta release. The beta is intended to be a credible public test build for common Proxmox VE mobile operations, not a full desktop web UI replacement or a fully proven release candidate.
