@@ -144,6 +144,7 @@ class LxcRepositoryTest {
         val validRepository = LxcRepository(FakeLxcApi(actionTaskId = "  UPID:fixture:123:start:100  "))
         val invalidRepository = LxcRepository(
             FakeLxcApi(
+                containers = listOf(container(status = "stopped")),
                 createTaskId = "not-a-upid",
                 actionTaskId = "not-a-upid",
                 deleteTaskId = "not-a-upid",
@@ -177,7 +178,10 @@ class LxcRepositoryTest {
 
     @Test
     fun deleteContainer_returnsTaskIdAndUsesDeleteEndpoint() = runBlocking {
-        val api = FakeLxcApi(deleteTaskId = "UPID:fixture:123:vzdestroy:100")
+        val api = FakeLxcApi(
+            containers = listOf(container(status = "stopped")),
+            deleteTaskId = "UPID:fixture:123:vzdestroy:100"
+        )
         val repository = LxcRepository(api)
 
         val result = repository.deleteContainer("pve", 100)
@@ -189,6 +193,20 @@ class LxcRepositoryTest {
         assertEquals("UPID:fixture:123:vzdestroy:100", action.taskId)
         assertEquals(listOf(100), api.deleteRequests)
         assertEquals(emptyList<String>(), api.actionRequests)
+    }
+
+    @Test
+    fun deleteContainer_rechecksStoppedStateOnTheRequestedNode() = runBlocking {
+        val api = FakeLxcApi(
+            containersByNode = mapOf("pve-a" to listOf(container(status = "running")))
+        )
+
+        val result = LxcRepository(api).deleteContainer("pve-a", 100)
+
+        assertTrue(result is LxcResult.Error)
+        assertEquals("Container must be stopped before deletion", (result as LxcResult.Error).message)
+        assertEquals(listOf("pve-a"), api.statusRequests)
+        assertTrue(api.deleteRequests.isEmpty())
     }
 
     @Test

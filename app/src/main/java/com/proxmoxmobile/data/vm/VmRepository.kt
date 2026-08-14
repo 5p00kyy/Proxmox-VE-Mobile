@@ -100,10 +100,14 @@ class VmRepository(
         vmid: Int
     ): VmResult<VmActionResult> {
         return runVmRequest {
-            require(nodeName.isNotBlank()) { "Node name is required" }
-            require(vmid > 0) { "VMID is required" }
+            val sourceNodeName = validateSourceIdentity(nodeName, vmid)
+            val currentVm = api.getVMStatus(sourceNodeName, vmid).data
+            require(currentVm.isValid()) { "VM not found" }
+            require(currentVm.status.equals("stopped", ignoreCase = true)) {
+                "VM must be stopped before deletion"
+            }
 
-            val response = api.deleteVM(nodeName, vmid)
+            val response = api.deleteVM(sourceNodeName, vmid)
             VmActionResult(
                 vmid = vmid,
                 action = VmPowerAction.Delete,

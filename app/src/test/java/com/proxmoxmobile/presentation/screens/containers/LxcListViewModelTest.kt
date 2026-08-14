@@ -220,6 +220,7 @@ class LxcListViewModelTest {
     private class FakeLxcApi(
         private val actionTaskId: String = "UPID:lab-node:action:201",
         private val deleteTaskId: String = "UPID:lab-node:delete:201",
+        private val deleteStatus: String = "stopped",
         var actionException: Exception? = null,
         var deleteException: Exception? = null,
         var actionGate: CompletableDeferred<Unit>? = null
@@ -235,7 +236,7 @@ class LxcListViewModelTest {
         }
 
         override suspend fun getContainerStatus(nodeName: String, vmid: Int): ApiResponse<Container> {
-            return ApiResponse(container(vmid = vmid))
+            return ApiResponse(container(vmid = vmid, status = deleteStatus))
         }
 
         override suspend fun performContainerAction(

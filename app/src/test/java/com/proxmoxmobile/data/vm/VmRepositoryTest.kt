@@ -136,6 +136,7 @@ class VmRepositoryTest {
         val validRepository = VmRepository(FakeVmApi(actionTaskId = "  UPID:fixture:123:start:100  "))
         val invalidRepository = VmRepository(
             FakeVmApi(
+                vms = listOf(vm(status = "stopped")),
                 createTaskId = "not-a-upid",
                 actionTaskId = "not-a-upid",
                 deleteTaskId = "not-a-upid",
@@ -166,7 +167,10 @@ class VmRepositoryTest {
 
     @Test
     fun deleteVirtualMachine_returnsTaskIdAndUsesDeleteEndpoint() = runBlocking {
-        val api = FakeVmApi(deleteTaskId = "UPID:fixture:123:qmdestroy:100")
+        val api = FakeVmApi(
+            vms = listOf(vm(status = "stopped")),
+            deleteTaskId = "UPID:fixture:123:qmdestroy:100"
+        )
         val repository = VmRepository(api)
 
         val result = repository.deleteVirtualMachine("pve", 100)
@@ -178,6 +182,20 @@ class VmRepositoryTest {
         assertEquals("UPID:fixture:123:qmdestroy:100", action.taskId)
         assertEquals(listOf(100), api.deleteRequests)
         assertEquals(emptyList<String>(), api.actionRequests)
+    }
+
+    @Test
+    fun deleteVirtualMachine_rechecksStoppedStateOnTheRequestedNode() = runBlocking {
+        val api = FakeVmApi(
+            vmsByNode = mapOf("pve-a" to listOf(vm(status = "running")))
+        )
+
+        val result = VmRepository(api).deleteVirtualMachine("pve-a", 100)
+
+        assertTrue(result is VmResult.Error)
+        assertEquals("VM must be stopped before deletion", (result as VmResult.Error).message)
+        assertEquals(listOf("pve-a"), api.statusRequests)
+        assertTrue(api.deleteRequests.isEmpty())
     }
 
     @Test

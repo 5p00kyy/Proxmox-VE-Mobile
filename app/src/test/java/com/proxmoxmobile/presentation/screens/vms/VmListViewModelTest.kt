@@ -218,6 +218,7 @@ class VmListViewModelTest {
     private class FakeVmApi(
         private val actionTaskId: String = "UPID:lab-node:action:101",
         private val deleteTaskId: String = "UPID:lab-node:delete:101",
+        private val deleteStatus: String = "stopped",
         var actionException: Exception? = null,
         var deleteException: Exception? = null,
         var actionGate: CompletableDeferred<Unit>? = null
@@ -233,7 +234,7 @@ class VmListViewModelTest {
         }
 
         override suspend fun getVMStatus(nodeName: String, vmid: Int): ApiResponse<VirtualMachine> {
-            return ApiResponse(vm(vmid = vmid))
+            return ApiResponse(vm(vmid = vmid, status = deleteStatus))
         }
 
         override suspend fun getVMConfig(nodeName: String, vmid: Int): ApiResponse<Map<String, Any?>> {

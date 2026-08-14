@@ -103,10 +103,14 @@ class LxcRepository(
         vmid: Int
     ): LxcResult<LxcActionResult> {
         return runLxcRequest {
-            require(nodeName.isNotBlank()) { "Node name is required" }
-            require(vmid > 0) { "Container ID is required" }
+            val sourceNodeName = validateSourceIdentity(nodeName, vmid)
+            val currentContainer = api.getContainerStatus(sourceNodeName, vmid).data
+            require(currentContainer.isValid()) { "Container not found" }
+            require(currentContainer.status.equals("stopped", ignoreCase = true)) {
+                "Container must be stopped before deletion"
+            }
 
-            val response = api.deleteContainer(nodeName, vmid)
+            val response = api.deleteContainer(sourceNodeName, vmid)
             LxcActionResult(
                 vmid = vmid,
                 action = LxcPowerAction.Delete,
