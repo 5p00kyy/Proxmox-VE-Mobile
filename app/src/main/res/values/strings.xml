@@ -130,6 +130,8 @@
     <string name="vm_loading">Loading virtual machines\u2026</string>
     <string name="vm_start_success">\u2705 VM %1$s started successfully</string>
     <string name="vm_start_failed">\u274C Failed to start VM: %1$s</string>
+    <string name="vm_start_dialog_title">Start VM</string>
+    <string name="vm_start_dialog_message">Start this VM?</string>
     <string name="vm_shutdown_success">\u2705 VM %1$s shutdown requested</string>
     <string name="vm_shutdown_failed">\u274C Failed to shutdown VM: %1$s</string>
     <string name="vm_stop_success">\u2705 VM %1$s force stop requested</string>
@@ -195,6 +197,7 @@
     <string name="vm_snapshot_create_description">Description (optional)</string>
     <string name="vm_snapshot_name_required">Enter a snapshot name.</string>
     <string name="vm_snapshot_create">Create</string>
+    <string name="vm_snapshot_create_review_message">Create snapshot \'%1$s\'?\n\n%2$s</string>
     <string name="vm_snapshot_delete">Delete snapshot</string>
     <string name="vm_snapshot_delete_title">Delete snapshot</string>
     <string name="vm_snapshot_delete_message">Delete snapshot \'%1$s\'? This action cannot be undone.</string>
@@ -257,6 +260,8 @@
     <string name="container_loading">Loading containers\u2026</string>
     <string name="container_start_success">\u2705 Container %1$s started successfully</string>
     <string name="container_start_error">\u274C Failed to start container: %1$s</string>
+    <string name="container_start_title">Start Container</string>
+    <string name="container_start_message">Start this container?</string>
     <string name="container_shutdown_success">\u2705 Container %1$s shutdown requested</string>
     <string name="container_shutdown_error">\u274C Failed to shutdown container: %1$s</string>
     <string name="container_stop_success">\u2705 Container %1$s force stop requested</string>
@@ -307,6 +312,7 @@
     <string name="container_snapshot_create_description">Description (optional)</string>
     <string name="container_snapshot_name_required">Enter a snapshot name.</string>
     <string name="container_snapshot_create">Create</string>
+    <string name="container_snapshot_create_review_message">Create snapshot \'%1$s\'?\n\n%2$s</string>
     <string name="container_snapshot_delete">Delete snapshot</string>
     <string name="container_snapshot_delete_title">Delete snapshot</string>
     <string name="container_snapshot_delete_message">Delete snapshot \'%1$s\'? This action cannot be undone.</string>
@@ -528,7 +534,7 @@
     <string name="backup_create_notes">Notes template (optional)</string>
     <string name="backup_create_submit">Review backup</string>
     <string name="backup_create_review_title">Review backup creation</string>
-    <string name="backup_create_review_message">Create a snapshot backup for VMID %1$d on %2$s? Notes: %3$s.</string>
+    <string name="backup_create_review_message">Create a snapshot backup on node %1$s for VMID %2$d to %3$s? Notes: %4$s.</string>
     <string name="backup_restore_title">Restore %1$s backup</string>
     <string name="backup_restore_vmid">New VMID</string>
     <string name="backup_restore_vmid_invalid">Enter a valid, unused VMID.</string>
@@ -538,15 +544,17 @@
     <string name="backup_restore_no_storage">No suitable active target storage is available.</string>
     <string name="backup_restore_submit">Review restore</string>
     <string name="backup_restore_review_title">Review restore</string>
-    <string name="backup_restore_review_message">Restore %1$s as VMID %2$d to %3$s? Name or hostname: %4$s. Existing VMIDs are never overwritten.</string>
+    <string name="backup_restore_review_message">Restore %2$s on node %1$s as VMID %3$d to %4$s? Name or hostname: %5$s. Existing VMIDs are never overwritten.</string>
     <string name="backup_delete_review_title">Review backup deletion</string>
-    <string name="backup_delete_review_message">Delete backup %1$s? This cannot be undone.</string>
+    <string name="backup_delete_review_message">Delete backup %2$s from node %1$s? This cannot be undone.</string>
     <string name="backup_resource_index_unavailable">Resource index unavailable; refresh before restoring.</string>
     <string name="backup_restore_storage_unavailable">Restore target storage inventory unavailable.</string>
     <string name="backup_action_submitted">%1$s submitted. Task: %2$s</string>
     <string name="backup_task_not_returned">no task ID returned</string>
     <string name="backup_action_failed">Backup action failed: %1$s</string>
     <string name="backup_view_task">View task</string>
+    <string name="mutation_target_vm">Target: VM \'%1$s\' (VMID %2$d) on node %3$s.</string>
+    <string name="mutation_target_lxc">Target: LXC container \'%1$s\' (VMID %2$d) on node %3$s.</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">Authentication failed - please login again</string>

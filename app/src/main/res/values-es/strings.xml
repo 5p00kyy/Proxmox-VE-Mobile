@@ -130,6 +130,8 @@
     <string name="vm_loading">Cargando máquinas virtuales\u2026</string>
     <string name="vm_start_success">\u2705 La VM %1$s se inició correctamente</string>
     <string name="vm_start_failed">\u274C No se pudo iniciar la VM: %1$s</string>
+    <string name="vm_start_dialog_title">Iniciar VM</string>
+    <string name="vm_start_dialog_message">¿Iniciar esta VM?</string>
     <string name="vm_shutdown_success">\u2705 Apagado de la VM %1$s solicitado</string>
     <string name="vm_shutdown_failed">\u274C No se pudo apagar la VM: %1$s</string>
     <string name="vm_stop_success">\u2705 Detención forzada de la VM %1$s solicitada</string>
@@ -195,6 +197,7 @@
     <string name="vm_snapshot_create_description">Descripción (opcional)</string>
     <string name="vm_snapshot_name_required">Introduce un nombre para la instantánea.</string>
     <string name="vm_snapshot_create">Crear</string>
+    <string name="vm_snapshot_create_review_message">¿Crear instantánea \'%1$s\'?\n\n%2$s</string>
     <string name="vm_snapshot_delete">Eliminar instantánea</string>
     <string name="vm_snapshot_delete_title">Eliminar instantánea</string>
     <string name="vm_snapshot_delete_message">¿Eliminar la instantánea \'%1$s\'? Esta acción no se puede deshacer.</string>
@@ -257,6 +260,8 @@
     <string name="container_loading">Cargando contenedores\u2026</string>
     <string name="container_start_success">\u2705 El contenedor %1$s se inició correctamente</string>
     <string name="container_start_error">\u274C No se pudo iniciar el contenedor: %1$s</string>
+    <string name="container_start_title">Iniciar contenedor</string>
+    <string name="container_start_message">¿Iniciar este contenedor?</string>
     <string name="container_shutdown_success">\u2705 Apagado del contenedor %1$s solicitado</string>
     <string name="container_shutdown_error">\u274C No se pudo apagar el contenedor: %1$s</string>
     <string name="container_stop_success">\u2705 Detención forzada del contenedor %1$s solicitada</string>
@@ -307,6 +312,7 @@
     <string name="container_snapshot_create_description">Descripción (opcional)</string>
     <string name="container_snapshot_name_required">Introduce un nombre para la instantánea.</string>
     <string name="container_snapshot_create">Crear</string>
+    <string name="container_snapshot_create_review_message">¿Crear instantánea \'%1$s\'?\n\n%2$s</string>
     <string name="container_snapshot_delete">Eliminar instantánea</string>
     <string name="container_snapshot_delete_title">Eliminar instantánea</string>
     <string name="container_snapshot_delete_message">¿Eliminar la instantánea \'%1$s\'? Esta acción no se puede deshacer.</string>
@@ -528,7 +534,7 @@
     <string name="backup_create_notes">Plantilla de notas (opcional)</string>
     <string name="backup_create_submit">Revisar copia</string>
     <string name="backup_create_review_title">Revisar creación de copia</string>
-    <string name="backup_create_review_message">¿Crear una copia de instantánea para el VMID %1$d en %2$s? Notas: %3$s.</string>
+    <string name="backup_create_review_message">¿Crear una copia de instantánea en el nodo %1$s para el VMID %2$d en %3$s? Notas: %4$s.</string>
     <string name="backup_restore_title">Restaurar copia %1$s</string>
     <string name="backup_restore_vmid">Nuevo VMID</string>
     <string name="backup_restore_vmid_invalid">Introduce un VMID válido y libre.</string>
@@ -538,15 +544,17 @@
     <string name="backup_restore_no_storage">No hay un almacenamiento de destino activo adecuado.</string>
     <string name="backup_restore_submit">Revisar restauración</string>
     <string name="backup_restore_review_title">Revisar restauración</string>
-    <string name="backup_restore_review_message">¿Restaurar %1$s como VMID %2$d en %3$s? Nombre o host: %4$s. Nunca se sobrescriben VMID existentes.</string>
+    <string name="backup_restore_review_message">¿Restaurar %2$s en el nodo %1$s como VMID %3$d en %4$s? Nombre o host: %5$s. Nunca se sobrescriben VMID existentes.</string>
     <string name="backup_delete_review_title">Revisar eliminación de copia</string>
-    <string name="backup_delete_review_message">¿Eliminar la copia %1$s? Esta acción no se puede deshacer.</string>
+    <string name="backup_delete_review_message">¿Eliminar la copia %2$s del nodo %1$s? Esta acción no se puede deshacer.</string>
     <string name="backup_resource_index_unavailable">Índice de recursos no disponible; actualiza antes de restaurar.</string>
     <string name="backup_restore_storage_unavailable">El inventario del almacenamiento de destino no está disponible.</string>
     <string name="backup_action_submitted">%1$s enviado. Tarea: %2$s</string>
     <string name="backup_task_not_returned">no se devolvió ID de tarea</string>
     <string name="backup_action_failed">Error en la acción de copia: %1$s</string>
     <string name="backup_view_task">Ver tarea</string>
+    <string name="mutation_target_vm">Destino: VM \'%1$s\' (VMID %2$d) en el nodo %3$s.</string>
+    <string name="mutation_target_lxc">Destino: contenedor LXC \'%1$s\' (VMID %2$d) en el nodo %3$s.</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">La autenticación falló; vuelve a iniciar sesión</string>

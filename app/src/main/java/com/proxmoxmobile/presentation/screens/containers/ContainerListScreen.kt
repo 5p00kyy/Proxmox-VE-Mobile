@@ -70,6 +70,9 @@ fun ContainerListScreen(
     val invalidNodeMsg = stringResource(R.string.container_invalid_node)
     val startSuccessTemplate = stringResource(R.string.container_start_success)
     val startErrorTemplate = stringResource(R.string.container_start_error)
+    val startTitle = stringResource(R.string.container_start_title)
+    val startMessageTemplate = stringResource(R.string.container_start_message)
+    val mutationTargetTemplate = stringResource(R.string.mutation_target_lxc)
     val shutdownSuccessTemplate = stringResource(R.string.container_shutdown_success)
     val shutdownErrorTemplate = stringResource(R.string.container_shutdown_error)
     val stopSuccessTemplate = stringResource(R.string.container_stop_success)
@@ -170,7 +173,8 @@ fun ContainerListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = shutdownTitle,
-                message = String.format(shutdownMessageTemplate, container.name, container.vmid),
+                message = String.format(shutdownMessageTemplate, container.name, container.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, container.name, container.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcListViewModel.shutdownContainer(container)
@@ -182,11 +186,27 @@ fun ContainerListScreen(
         )
     }
 
+    fun showStartConfirmation(container: Container) {
+        viewModel.showConfirmationDialog(
+            MainViewModel.ConfirmationDialog(
+                title = startTitle,
+                message = String.format(startMessageTemplate) +
+                    "\n\n" + String.format(mutationTargetTemplate, container.name, container.vmid, nodeName.orEmpty()),
+                onConfirm = {
+                    viewModel.hideConfirmationDialog()
+                    lxcListViewModel.startContainer(container)
+                },
+                onDismiss = { viewModel.hideConfirmationDialog() }
+            )
+        )
+    }
+
     fun showStopConfirmation(container: Container) {
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = stopTitle,
-                message = String.format(stopMessageTemplate, container.name, container.vmid),
+                message = String.format(stopMessageTemplate, container.name, container.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, container.name, container.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcListViewModel.stopContainer(container)
@@ -202,7 +222,8 @@ fun ContainerListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = rebootTitle,
-                message = String.format(rebootMessageTemplate, container.name, container.vmid),
+                message = String.format(rebootMessageTemplate, container.name, container.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, container.name, container.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcListViewModel.rebootContainer(container)
@@ -218,7 +239,8 @@ fun ContainerListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = deleteTitle,
-                message = String.format(deleteMessageTemplate, container.name, container.vmid),
+                message = String.format(deleteMessageTemplate, container.name, container.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, container.name, container.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcListViewModel.deleteContainer(container)
@@ -421,7 +443,7 @@ fun ContainerListScreen(
                 ContainerCard(
                     container = container,
                     actionInProgress = actionInProgressFor(container.vmid),
-                    onStart = { lxcListViewModel.startContainer(container) },
+                    onStart = { showStartConfirmation(container) },
                     onShutdown = { showShutdownConfirmation(container) },
                     onStop = { showStopConfirmation(container) },
                     onReboot = { showRebootConfirmation(container) },
@@ -759,6 +781,7 @@ fun ContainerDetailScreen(
     val snapshotCreateDescriptionLabel = stringResource(R.string.container_snapshot_create_description)
     val snapshotCreateNameHint = stringResource(R.string.container_snapshot_create_name_hint)
     val snapshotCreateButton = stringResource(R.string.container_snapshot_create)
+    val snapshotCreateReviewTemplate = stringResource(R.string.container_snapshot_create_review_message)
     val snapshotDeleteTitle = stringResource(R.string.container_snapshot_delete_title)
     val snapshotDeleteMessageTemplate = stringResource(R.string.container_snapshot_delete_message)
     val snapshotRollbackTitle = stringResource(R.string.container_snapshot_rollback_title)
@@ -789,6 +812,7 @@ fun ContainerDetailScreen(
     val migrateErrorTemplate = stringResource(R.string.container_migrate_error)
     val migrateTaskTemplate = stringResource(R.string.container_migrate_task_id)
     val onlineLabel = stringResource(R.string.container_migrate_online)
+    val mutationTargetTemplate = stringResource(R.string.mutation_target_lxc)
     val commonYes = stringResource(R.string.common_yes)
     val commonNo = stringResource(R.string.common_no)
     var showCreateSnapshotDialog by remember { mutableStateOf(false) }
@@ -828,6 +852,12 @@ fun ContainerDetailScreen(
     )
     val uiState by lxcDetailViewModel.uiState.collectAsState()
     val container = uiState.container
+    fun mutationTargetSummary(): String = String.format(
+        mutationTargetTemplate,
+        container?.name.orEmpty(),
+        vmid,
+        uiState.nodeName?.takeIf { it.isNotBlank() } ?: nodeName
+    )
     val errorMessage = uiState.errorMessage
     val cpu = container?.cpu ?: 0.0
     val ram = container?.mem ?: 0L
@@ -940,7 +970,8 @@ fun ContainerDetailScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = snapshotDeleteTitle,
-                message = String.format(snapshotDeleteMessageTemplate, snapshot.name),
+                message = String.format(snapshotDeleteMessageTemplate, snapshot.name) +
+                    "\n\n" + mutationTargetSummary(),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcDetailViewModel.deleteSnapshot(snapshot)
@@ -955,7 +986,8 @@ fun ContainerDetailScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = snapshotRollbackTitle,
-                message = String.format(snapshotRollbackMessageTemplate, snapshot.name),
+                message = String.format(snapshotRollbackMessageTemplate, snapshot.name) +
+                    "\n\n" + mutationTargetSummary(),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     lxcDetailViewModel.rollbackSnapshot(snapshot)
@@ -1470,7 +1502,21 @@ fun ContainerDetailScreen(
                 TextButton(
                     onClick = {
                         showCreateSnapshotDialog = false
-                        lxcDetailViewModel.createSnapshot(snapshotNameInput, snapshotDescriptionInput)
+                        viewModel.showConfirmationDialog(
+                            MainViewModel.ConfirmationDialog(
+                                title = snapshotCreateTitle,
+                                message = String.format(
+                                    snapshotCreateReviewTemplate,
+                                    snapshotNameInput.trim(),
+                                    mutationTargetSummary()
+                                ),
+                                onConfirm = {
+                                    viewModel.hideConfirmationDialog()
+                                    lxcDetailViewModel.createSnapshot(snapshotNameInput, snapshotDescriptionInput)
+                                },
+                                onDismiss = { viewModel.hideConfirmationDialog() }
+                            )
+                        )
                     },
                     enabled = snapshotNameInput.trim().isNotBlank() && uiState.snapshotActionInProgress == null
                 ) {
@@ -1547,7 +1593,7 @@ fun ContainerDetailScreen(
                                         message = String.format(
                                             editConfirmTemplate,
                                             changedFieldLabels(validation.edit.changedFields)
-                                        ),
+                                        ) + "\n\n" + mutationTargetSummary(),
                                         onConfirm = {
                                             viewModel.hideConfirmationDialog()
                                             lxcDetailViewModel.applyConfigEdit(validation.edit)
@@ -1633,7 +1679,7 @@ fun ContainerDetailScreen(
                                             validation.target,
                                             onlineLabel,
                                             if (migrationOnlineInput) commonYes else commonNo
-                                        ),
+                                        ) + "\n\n" + mutationTargetSummary(),
                                         onConfirm = {
                                             viewModel.hideConfirmationDialog()
                                             lxcDetailViewModel.migrate(validation.target, migrationOnlineInput)

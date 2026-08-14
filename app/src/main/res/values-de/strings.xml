@@ -130,6 +130,8 @@
     <string name="vm_loading">Lade virtuelle Maschinen\u2026</string>
     <string name="vm_start_success">\u2705 VM %1$s erfolgreich gestartet</string>
     <string name="vm_start_failed">\u274C Starten der VM fehlgeschlagen: %1$s</string>
+    <string name="vm_start_dialog_title">VM starten</string>
+    <string name="vm_start_dialog_message">Diese VM starten?</string>
     <string name="vm_shutdown_success">\u2705 Herunterfahren der VM %1$s angefordert</string>
     <string name="vm_shutdown_failed">\u274C Herunterfahren der VM fehlgeschlagen: %1$s</string>
     <string name="vm_stop_success">\u2705 Erzwungener Stopp der VM %1$s angefordert</string>
@@ -195,6 +197,7 @@
     <string name="vm_snapshot_create_description">Beschreibung (optional)</string>
     <string name="vm_snapshot_name_required">Geben Sie einen Snapshot-Namen ein.</string>
     <string name="vm_snapshot_create">Erstellen</string>
+    <string name="vm_snapshot_create_review_message">Snapshot \'%1$s\' erstellen?\n\n%2$s</string>
     <string name="vm_snapshot_delete">Snapshot löschen</string>
     <string name="vm_snapshot_delete_title">Snapshot löschen</string>
     <string name="vm_snapshot_delete_message">Snapshot \'%1$s\' löschen? Diese Aktion kann nicht rückgängig gemacht werden.</string>
@@ -257,6 +260,8 @@
     <string name="container_loading">Lade Container\u2026</string>
     <string name="container_start_success">\u2705 Container %1$s erfolgreich gestartet</string>
     <string name="container_start_error">\u274C Starten des Containers fehlgeschlagen: %1$s</string>
+    <string name="container_start_title">Container starten</string>
+    <string name="container_start_message">Diesen Container starten?</string>
     <string name="container_shutdown_success">\u2705 Herunterfahren des Containers %1$s angefordert</string>
     <string name="container_shutdown_error">\u274C Herunterfahren des Containers fehlgeschlagen: %1$s</string>
     <string name="container_stop_success">\u2705 Erzwungener Stopp des Containers %1$s angefordert</string>
@@ -307,6 +312,7 @@
     <string name="container_snapshot_create_description">Beschreibung (optional)</string>
     <string name="container_snapshot_name_required">Geben Sie einen Snapshot-Namen ein.</string>
     <string name="container_snapshot_create">Erstellen</string>
+    <string name="container_snapshot_create_review_message">Snapshot \'%1$s\' erstellen?\n\n%2$s</string>
     <string name="container_snapshot_delete">Snapshot löschen</string>
     <string name="container_snapshot_delete_title">Snapshot löschen</string>
     <string name="container_snapshot_delete_message">Snapshot \'%1$s\' löschen? Diese Aktion kann nicht rückgängig gemacht werden.</string>
@@ -528,7 +534,7 @@
     <string name="backup_create_notes">Notizvorlage (optional)</string>
     <string name="backup_create_submit">Backup prüfen</string>
     <string name="backup_create_review_title">Backup-Erstellung prüfen</string>
-    <string name="backup_create_review_message">Snapshot-Backup für VMID %1$d auf %2$s erstellen? Notizen: %3$s.</string>
+    <string name="backup_create_review_message">Snapshot-Backup auf Knoten %1$s für VMID %2$d nach %3$s erstellen? Notizen: %4$s.</string>
     <string name="backup_restore_title">%1$s-Backup wiederherstellen</string>
     <string name="backup_restore_vmid">Neue VMID</string>
     <string name="backup_restore_vmid_invalid">Gültige, freie VMID eingeben.</string>
@@ -538,15 +544,17 @@
     <string name="backup_restore_no_storage">Kein geeigneter aktiver Zielspeicher verfügbar.</string>
     <string name="backup_restore_submit">Wiederherstellung prüfen</string>
     <string name="backup_restore_review_title">Wiederherstellung prüfen</string>
-    <string name="backup_restore_review_message">%1$s als VMID %2$d nach %3$s wiederherstellen? Name oder Hostname: %4$s. Vorhandene VMIDs werden nie überschrieben.</string>
+    <string name="backup_restore_review_message">%2$s auf Knoten %1$s als VMID %3$d nach %4$s wiederherstellen? Name oder Hostname: %5$s. Vorhandene VMIDs werden nie überschrieben.</string>
     <string name="backup_delete_review_title">Backup-Löschung prüfen</string>
-    <string name="backup_delete_review_message">Backup %1$s löschen? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="backup_delete_review_message">Backup %2$s von Knoten %1$s löschen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="backup_resource_index_unavailable">Ressourcenindex nicht verfügbar; vor der Wiederherstellung aktualisieren.</string>
     <string name="backup_restore_storage_unavailable">Inventar des Wiederherstellungs-Zielspeichers nicht verfügbar.</string>
     <string name="backup_action_submitted">%1$s übermittelt. Aufgabe: %2$s</string>
     <string name="backup_task_not_returned">keine Aufgaben-ID zurückgegeben</string>
     <string name="backup_action_failed">Backup-Aktion fehlgeschlagen: %1$s</string>
     <string name="backup_view_task">Aufgabe anzeigen</string>
+    <string name="mutation_target_vm">Ziel: VM \'%1$s\' (VMID %2$d) auf Knoten %3$s.</string>
+    <string name="mutation_target_lxc">Ziel: LXC-Container \'%1$s\' (VMID %2$d) auf Knoten %3$s.</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">Authentifizierung fehlgeschlagen - bitte erneut anmelden</string>

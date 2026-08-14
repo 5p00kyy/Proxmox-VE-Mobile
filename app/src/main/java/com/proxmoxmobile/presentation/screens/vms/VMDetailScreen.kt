@@ -96,6 +96,7 @@ fun VMDetailScreen(
     val snapshotCreateDescriptionLabel = stringResource(R.string.vm_snapshot_create_description)
     val snapshotCreateNameHint = stringResource(R.string.vm_snapshot_create_name_hint)
     val snapshotCreateButton = stringResource(R.string.vm_snapshot_create)
+    val snapshotCreateReviewTemplate = stringResource(R.string.vm_snapshot_create_review_message)
     val snapshotDeleteTitle = stringResource(R.string.vm_snapshot_delete_title)
     val snapshotDeleteMessageTemplate = stringResource(R.string.vm_snapshot_delete_message)
     val snapshotRollbackTitle = stringResource(R.string.vm_snapshot_rollback_title)
@@ -127,6 +128,7 @@ fun VMDetailScreen(
     val migrateTaskTemplate = stringResource(R.string.vm_migrate_task_id)
     val onlineLabel = stringResource(R.string.vm_migrate_online)
     val migrateViewTaskLabel = stringResource(R.string.vm_view_task)
+    val mutationTargetTemplate = stringResource(R.string.mutation_target_vm)
     val commonYes = stringResource(R.string.common_yes)
     val commonNo = stringResource(R.string.common_no)
     var showCreateSnapshotDialog by remember { mutableStateOf(false) }
@@ -167,6 +169,12 @@ fun VMDetailScreen(
     val uiState by vmDetailViewModel.uiState.collectAsState()
     val vm = uiState.virtualMachine
     val resolvedNodeName = uiState.nodeName?.takeIf { it.isNotBlank() }
+    fun mutationTargetSummary(): String = String.format(
+        mutationTargetTemplate,
+        vm?.name.orEmpty(),
+        vmid,
+        resolvedNodeName ?: nodeName
+    )
     val errorMessage = uiState.errorMessage
     var showEditDialog by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf("") }
@@ -266,7 +274,8 @@ fun VMDetailScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = snapshotDeleteTitle,
-                message = String.format(snapshotDeleteMessageTemplate, snapshot.name),
+                message = String.format(snapshotDeleteMessageTemplate, snapshot.name) +
+                    "\n\n" + mutationTargetSummary(),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmDetailViewModel.deleteSnapshot(snapshot)
@@ -281,7 +290,8 @@ fun VMDetailScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = snapshotRollbackTitle,
-                message = String.format(snapshotRollbackMessageTemplate, snapshot.name),
+                message = String.format(snapshotRollbackMessageTemplate, snapshot.name) +
+                    "\n\n" + mutationTargetSummary(),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmDetailViewModel.rollbackSnapshot(snapshot)
@@ -687,7 +697,21 @@ fun VMDetailScreen(
                 TextButton(
                     onClick = {
                         showCreateSnapshotDialog = false
-                        vmDetailViewModel.createSnapshot(snapshotNameInput, snapshotDescriptionInput)
+                        viewModel.showConfirmationDialog(
+                            MainViewModel.ConfirmationDialog(
+                                title = snapshotCreateTitle,
+                                message = String.format(
+                                    snapshotCreateReviewTemplate,
+                                    snapshotNameInput.trim(),
+                                    mutationTargetSummary()
+                                ),
+                                onConfirm = {
+                                    viewModel.hideConfirmationDialog()
+                                    vmDetailViewModel.createSnapshot(snapshotNameInput, snapshotDescriptionInput)
+                                },
+                                onDismiss = { viewModel.hideConfirmationDialog() }
+                            )
+                        )
                     },
                     enabled = snapshotNameInput.trim().isNotBlank() && uiState.snapshotActionInProgress == null
                 ) {
@@ -764,7 +788,7 @@ fun VMDetailScreen(
                                         message = String.format(
                                             editConfirmTemplate,
                                             changedFieldLabels(validation.edit.changedFields)
-                                        ),
+                                        ) + "\n\n" + mutationTargetSummary(),
                                         onConfirm = {
                                             viewModel.hideConfirmationDialog()
                                             vmDetailViewModel.applyConfigEdit(validation.edit)
@@ -850,7 +874,7 @@ fun VMDetailScreen(
                                             validation.target,
                                             onlineLabel,
                                             if (migrationOnlineInput) commonYes else commonNo
-                                        ),
+                                        ) + "\n\n" + mutationTargetSummary(),
                                         onConfirm = {
                                             viewModel.hideConfirmationDialog()
                                             vmDetailViewModel.migrate(validation.target, migrationOnlineInput)

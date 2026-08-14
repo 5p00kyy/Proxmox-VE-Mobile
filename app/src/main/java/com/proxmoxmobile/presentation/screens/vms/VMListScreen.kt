@@ -50,6 +50,9 @@ fun VMListScreen(
 ) {
     val startSuccessTemplate = stringResource(R.string.vm_start_success)
     val startFailedTemplate = stringResource(R.string.vm_start_failed)
+    val startDialogTitle = stringResource(R.string.vm_start_dialog_title)
+    val startDialogMessageTemplate = stringResource(R.string.vm_start_dialog_message)
+    val mutationTargetTemplate = stringResource(R.string.mutation_target_vm)
     val shutdownSuccessTemplate = stringResource(R.string.vm_shutdown_success)
     val shutdownFailedTemplate = stringResource(R.string.vm_shutdown_failed)
     val stopSuccessTemplate = stringResource(R.string.vm_stop_success)
@@ -150,7 +153,8 @@ fun VMListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = shutdownDialogTitle,
-                message = String.format(shutdownDialogMessageTemplate, vm.name, vm.vmid),
+                message = String.format(shutdownDialogMessageTemplate, vm.name, vm.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, vm.name, vm.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmListViewModel.shutdownVirtualMachine(vm)
@@ -162,11 +166,27 @@ fun VMListScreen(
         )
     }
 
+    fun showStartConfirmation(vm: VirtualMachine) {
+        viewModel.showConfirmationDialog(
+            MainViewModel.ConfirmationDialog(
+                title = startDialogTitle,
+                message = String.format(startDialogMessageTemplate) +
+                    "\n\n" + String.format(mutationTargetTemplate, vm.name, vm.vmid, nodeName.orEmpty()),
+                onConfirm = {
+                    viewModel.hideConfirmationDialog()
+                    vmListViewModel.startVirtualMachine(vm)
+                },
+                onDismiss = { viewModel.hideConfirmationDialog() }
+            )
+        )
+    }
+
     fun showStopConfirmation(vm: VirtualMachine) {
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = stopDialogTitle,
-                message = String.format(stopDialogMessageTemplate, vm.name, vm.vmid),
+                message = String.format(stopDialogMessageTemplate, vm.name, vm.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, vm.name, vm.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmListViewModel.stopVirtualMachine(vm)
@@ -182,7 +202,8 @@ fun VMListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = rebootDialogTitle,
-                message = String.format(rebootDialogMessageTemplate, vm.name, vm.vmid),
+                message = String.format(rebootDialogMessageTemplate, vm.name, vm.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, vm.name, vm.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmListViewModel.rebootVirtualMachine(vm)
@@ -198,7 +219,8 @@ fun VMListScreen(
         viewModel.showConfirmationDialog(
             MainViewModel.ConfirmationDialog(
                 title = deleteDialogTitle,
-                message = String.format(deleteDialogMessageTemplate, vm.name, vm.vmid),
+                message = String.format(deleteDialogMessageTemplate, vm.name, vm.vmid) +
+                    "\n\n" + String.format(mutationTargetTemplate, vm.name, vm.vmid, nodeName.orEmpty()),
                 onConfirm = {
                     viewModel.hideConfirmationDialog()
                     vmListViewModel.deleteVirtualMachine(vm)
@@ -406,7 +428,7 @@ fun VMListScreen(
                 VMCard(
                     vm = vm,
                     actionInProgress = actionInProgressFor(vm.vmid),
-                    onStart = { vmListViewModel.startVirtualMachine(vm) },
+                    onStart = { showStartConfirmation(vm) },
                     onShutdown = { showShutdownConfirmation(vm) },
                     onStop = { showStopConfirmation(vm) },
                     onReboot = { showRebootConfirmation(vm) },

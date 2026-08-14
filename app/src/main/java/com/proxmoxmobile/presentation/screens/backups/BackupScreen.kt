@@ -156,6 +156,7 @@ fun BackupScreen(
                 message = String.format(
                     Locale.getDefault(),
                     createReviewMessage,
+                    nodeName,
                     vmid,
                     createStorageInput,
                     createNotesInput.trim().ifBlank { noneLabel }
@@ -188,6 +189,7 @@ fun BackupScreen(
                 message = String.format(
                     Locale.getDefault(),
                     restoreReviewMessage,
+                    nodeName,
                     "${validation.archive.identity.storage}:${validation.archive.identity.volume}",
                     vmid,
                     validation.targetStorage.storage,
@@ -223,6 +225,7 @@ fun BackupScreen(
                 message = String.format(
                     Locale.getDefault(),
                     deleteReviewMessage,
+                    nodeName,
                     entry.backup.volid
                 ),
                 onConfirm = {
