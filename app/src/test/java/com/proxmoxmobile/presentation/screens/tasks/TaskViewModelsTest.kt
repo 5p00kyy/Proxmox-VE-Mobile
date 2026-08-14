@@ -315,10 +315,10 @@ class TaskViewModelsTest {
             return ApiResponse(logEntries)
         }
 
-        override suspend fun abortTask(nodeName: String, upid: String): ApiResponse<Map<String, String>> {
+        override suspend fun abortTask(nodeName: String, upid: String): ApiResponse<Unit?> {
             abortGate?.await()
             abortRequests += AbortRequest(nodeName, upid)
-            return ApiResponse(emptyMap())
+            return ApiResponse(null)
         }
     }
 
