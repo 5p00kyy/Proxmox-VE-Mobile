@@ -21,12 +21,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.proxmoxmobile.data.vm.ProxmoxVmApi
 import com.proxmoxmobile.data.vm.VmPowerAction
 import com.proxmoxmobile.data.vm.VmRepository
 import com.proxmoxmobile.data.model.VirtualMachine
+import com.proxmoxmobile.data.model.GuestType
 import com.proxmoxmobile.presentation.navigation.Screen
 import com.proxmoxmobile.presentation.navigation.taskDetailRouteForNotice
+import com.proxmoxmobile.presentation.screens.guestcreation.GUEST_CREATION_COMPLETED_KEY
 import com.proxmoxmobile.presentation.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
@@ -91,11 +94,22 @@ fun VMListScreen(
     val uiState by vmListViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
     LaunchedEffect(nodeName, vmListViewModel) {
         vmListViewModel.loadVirtualMachines()
         while (!nodeName.isNullOrBlank()) {
             delay(15000) // Refresh every 15 seconds for VMs
+            vmListViewModel.loadVirtualMachines(showLoading = false)
+        }
+    }
+
+    LaunchedEffect(currentBackStackEntry, vmListViewModel) {
+        val entry = currentBackStackEntry ?: return@LaunchedEffect
+        if (entry.destination.route == Screen.VMList.pattern &&
+            entry.savedStateHandle.get<Boolean>(GUEST_CREATION_COMPLETED_KEY) == true
+        ) {
+            entry.savedStateHandle[GUEST_CREATION_COMPLETED_KEY] = false
             vmListViewModel.loadVirtualMachines(showLoading = false)
         }
     }
@@ -217,6 +231,25 @@ fun VMListScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        modifier = Modifier.testTag(VM_CREATE_BUTTON_TAG),
+                        onClick = {
+                            nodeName?.takeIf { it.isNotBlank() }?.let { node ->
+                                navController.navigate(
+                                    Screen.GuestCreate.createRoute(
+                                        node,
+                                        GuestType.Qemu
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !nodeName.isNullOrBlank()
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = stringResource(R.string.vm_create)
+                        )
+                    }
                     IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.vm_settings))
                     }
@@ -380,7 +413,7 @@ fun VMListScreen(
                     detailEnabled = !nodeName.isNullOrBlank(),
                     onDetails = {
                         nodeName?.takeIf { it.isNotBlank() }?.let { node ->
-                            navController.navigate(Screen.VMDetailWithNode.createRoute(node, vm.vmid))
+                            navController.navigate(Screen.VMDetail.createRoute(node, vm.vmid))
                         }
                     },
                     taskHistoryEnabled = !nodeName.isNullOrBlank(),
@@ -396,6 +429,7 @@ fun VMListScreen(
 }
 
 const val VM_LAST_TASK_VIEW_TASK_TAG = "vm_last_task_view_task"
+const val VM_CREATE_BUTTON_TAG = "vm_create_button"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -1,10 +1,24 @@
 package com.proxmoxmobile.data.vm
 
 import com.proxmoxmobile.data.api.ProxmoxApiService
+import com.proxmoxmobile.data.api.createVM
+import com.proxmoxmobile.data.api.createVMSnapshot
+import com.proxmoxmobile.data.api.deleteVMSnapshot
+import com.proxmoxmobile.data.api.migrateVM
+import com.proxmoxmobile.data.api.rollbackVMSnapshot
+import com.proxmoxmobile.data.api.updateVMConfig
+import com.proxmoxmobile.data.api.updateVMSnapshotConfig
 import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.model.QemuMigrationRequest
+import com.proxmoxmobile.data.model.PveNullResponse
+import com.proxmoxmobile.data.model.SnapshotConfigUpdateRequest
+import com.proxmoxmobile.data.model.SnapshotDeleteRequest
+import com.proxmoxmobile.data.model.VMConfigUpdateRequest
+import com.proxmoxmobile.data.model.VMCreateRequest
 import com.proxmoxmobile.data.model.VirtualMachine
+import com.proxmoxmobile.data.model.VMSnapshotCreateRequest
 import com.proxmoxmobile.data.model.VmSnapshot
 import kotlinx.coroutines.CancellationException
 
@@ -18,39 +32,47 @@ class VmRepository(
         }
     }
 
+    suspend fun createVirtualMachine(
+        nodeName: String,
+        request: VMCreateRequest
+    ): VmResult<VmCreateResult> {
+        return runVmRequest {
+            val normalizedNodeName = nodeName.trim()
+            require(normalizedNodeName.isNotBlank()) { "Node name is required" }
+            val normalizedRequest = validateCreateRequest(request)
+            val response = api.createVM(normalizedNodeName, normalizedRequest)
+
+            VmCreateResult(
+                nodeName = normalizedNodeName,
+                vmid = normalizedRequest.vmid,
+                taskId = response.data.toProxmoxTaskIdOrNull()
+            )
+        }
+    }
+
     suspend fun getVirtualMachineDetail(
-        nodeNames: List<String>,
-        vmid: Int,
-        preferredNodeName: String? = null
+        nodeName: String,
+        vmid: Int
     ): VmResult<VmDetail> {
         return runVmRequest {
+            val normalizedNodeName = nodeName.trim()
+            require(normalizedNodeName.isNotBlank()) { "Node name is required" }
             require(vmid > 0) { "VMID is required" }
-            val candidateNodes = (
-                listOfNotNull(preferredNodeName?.trim()?.takeIf { it.isNotBlank() }) +
-                    nodeNames.map { it.trim() }.filter { it.isNotBlank() }
-                )
-                .distinct()
-            require(candidateNodes.isNotEmpty()) { "At least one node is required" }
 
-            for (nodeName in candidateNodes) {
-                try {
-                    val vm = api.getVMStatus(nodeName, vmid).data
-                    if (vm.isValid()) {
-                        return@runVmRequest VmDetail(
-                            nodeName = nodeName,
-                            virtualMachine = vm
-                        )
-                    }
-                } catch (e: NotAuthenticatedException) {
-                    throw e
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Continue searching other cached nodes; the VM may live elsewhere.
-                }
+            val vm = try {
+                api.getVMStatus(normalizedNodeName, vmid).data
+            } catch (e: NotAuthenticatedException) {
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                throw IllegalArgumentException("VM not found")
             }
-
-            throw IllegalArgumentException("VM not found")
+            require(vm.isValid()) { "VM not found" }
+            VmDetail(
+                nodeName = normalizedNodeName,
+                virtualMachine = vm
+            )
         }
     }
 
@@ -108,6 +130,96 @@ class VmRepository(
         }
     }
 
+    suspend fun createSnapshot(
+        nodeName: String,
+        vmid: Int,
+        request: VMSnapshotCreateRequest
+    ): VmResult<VmSnapshotActionResult> {
+        return runVmRequest {
+            val target = validateSnapshotTarget(nodeName, vmid, request.snapname)
+            val response = api.createVMSnapshot(
+                target.nodeName,
+                target.vmid,
+                request.copy(snapname = target.snapshotName)
+            )
+            VmSnapshotActionResult(
+                vmid = target.vmid,
+                snapshotName = target.snapshotName,
+                action = VmSnapshotAction.Create,
+                taskId = response.data.toProxmoxTaskIdOrNull()
+            )
+        }
+    }
+
+    suspend fun deleteSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        force: Boolean? = null
+    ): VmResult<VmSnapshotActionResult> {
+        return runVmRequest {
+            val target = validateSnapshotTarget(nodeName, vmid, snapshotName)
+            val response = api.deleteVMSnapshot(
+                target.nodeName,
+                target.vmid,
+                target.snapshotName,
+                SnapshotDeleteRequest(force = force)
+            )
+            VmSnapshotActionResult(
+                vmid = target.vmid,
+                snapshotName = target.snapshotName,
+                action = VmSnapshotAction.Delete,
+                taskId = response.data.toProxmoxTaskIdOrNull()
+            )
+        }
+    }
+
+    suspend fun rollbackSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        start: Boolean? = null
+    ): VmResult<VmSnapshotActionResult> {
+        return runVmRequest {
+            val target = validateSnapshotTarget(nodeName, vmid, snapshotName)
+            val response = api.rollbackVMSnapshot(
+                target.nodeName,
+                target.vmid,
+                target.snapshotName,
+                start
+            )
+            VmSnapshotActionResult(
+                vmid = target.vmid,
+                snapshotName = target.snapshotName,
+                action = VmSnapshotAction.Rollback,
+                taskId = response.data.toProxmoxTaskIdOrNull()
+            )
+        }
+    }
+
+    suspend fun updateSnapshotDescription(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        description: String?
+    ): VmResult<VmSnapshotActionResult> {
+        return runVmRequest {
+            val target = validateSnapshotTarget(nodeName, vmid, snapshotName)
+            api.updateVMSnapshotConfig(
+                target.nodeName,
+                target.vmid,
+                target.snapshotName,
+                SnapshotConfigUpdateRequest(description = description)
+            )
+            VmSnapshotActionResult(
+                vmid = target.vmid,
+                snapshotName = target.snapshotName,
+                action = VmSnapshotAction.UpdateDescription,
+                taskId = null
+            )
+        }
+    }
+
     suspend fun getConfig(
         nodeName: String,
         vmid: Int
@@ -129,6 +241,46 @@ class VmRepository(
                     }
                 }
                 .sortedWith(compareBy<VmConfigEntry> { it.key.configSortWeight() }.thenBy { it.key })
+        }
+    }
+
+    suspend fun updateVMConfig(
+        nodeName: String,
+        vmid: Int,
+        request: VMConfigUpdateRequest
+    ): VmResult<Unit> {
+        return runVmRequest {
+            val sourceNodeName = validateSourceIdentity(nodeName, vmid)
+            validateConfigChanges(request)
+            api.updateVMConfig(sourceNodeName, vmid, request)
+            Unit
+        }
+    }
+
+    suspend fun migrateVM(
+        nodeName: String,
+        vmid: Int,
+        request: QemuMigrationRequest
+    ): VmResult<VmMigrationResult> {
+        return runVmRequest {
+            val sourceNodeName = validateSourceIdentity(nodeName, vmid)
+            val targetNodeName = request.target.trim()
+            require(targetNodeName.isNotBlank()) { "Migration target is required" }
+            require(!targetNodeName.equals(sourceNodeName, ignoreCase = true)) {
+                "Migration target must differ from source node"
+            }
+
+            val response = api.migrateVM(
+                sourceNodeName,
+                vmid,
+                request.copy(target = targetNodeName)
+            )
+            VmMigrationResult(
+                vmid = vmid,
+                sourceNodeName = sourceNodeName,
+                targetNodeName = targetNodeName,
+                taskId = response.data.toProxmoxTaskIdOrNull()
+            )
         }
     }
 
@@ -161,11 +313,61 @@ class VmRepository(
         }.getOrDefault(false)
     }
 
+    private fun validateSourceIdentity(nodeName: String, vmid: Int): String {
+        val normalizedNodeName = nodeName.trim()
+        require(normalizedNodeName.isNotBlank()) { "Node name is required" }
+        require(vmid > 0) { "VMID is required" }
+        return normalizedNodeName
+    }
+
+    private fun validateCreateRequest(request: VMCreateRequest): VMCreateRequest {
+        require(request.vmid > 0) { "VMID is required" }
+        val normalizedName = request.name?.trim()
+        require(!normalizedName.isNullOrBlank()) { "VM name is required" }
+        return request.copy(name = normalizedName)
+    }
+
+    private fun validateConfigChanges(request: VMConfigUpdateRequest) {
+        require(
+            request.name != null ||
+                request.description != null ||
+                request.tags != null ||
+                request.cores != null ||
+                request.memory != null ||
+                request.onboot != null
+        ) { "At least one VM configuration change is required" }
+        require(request.name?.isNotBlank() != false) { "Name must not be blank" }
+        request.cores?.let { require(it > 0) { "Cores must be greater than zero" } }
+        request.memory?.let { require(it > 0) { "Memory must be greater than zero" } }
+    }
+
     private fun VmSnapshot.isValid(): Boolean {
         return runCatching {
             name.isNotBlank() &&
                 (snaptime == null || snaptime >= 0)
         }.getOrDefault(false)
+    }
+
+    private fun validateSnapshotTarget(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String
+    ): SnapshotTarget {
+        val normalizedNodeName = nodeName.trim()
+        require(normalizedNodeName.isNotBlank()) { "Node name is required" }
+        require(vmid > 0) { "VMID is required" }
+
+        val normalizedSnapshotName = snapshotName.trim()
+        require(normalizedSnapshotName.isNotBlank()) { "Snapshot name is required" }
+        require(!normalizedSnapshotName.equals(CURRENT_SNAPSHOT_NAME, ignoreCase = true)) {
+            "Snapshot 'current' is reserved"
+        }
+
+        return SnapshotTarget(
+            nodeName = normalizedNodeName,
+            vmid = vmid,
+            snapshotName = normalizedSnapshotName
+        )
     }
 
     private fun Any?.toConfigValue(): String? {
@@ -212,6 +414,13 @@ private const val CURRENT_SNAPSHOT_NAME = "current"
 interface VmApi {
     suspend fun getVirtualMachines(nodeName: String): ApiResponse<List<VirtualMachine>>
 
+    suspend fun createVM(
+        nodeName: String,
+        request: VMCreateRequest
+    ): ApiResponse<String> {
+        throw UnsupportedOperationException("VM creation is not implemented")
+    }
+
     suspend fun getVMStatus(
         nodeName: String,
         vmid: Int
@@ -221,6 +430,22 @@ interface VmApi {
         nodeName: String,
         vmid: Int
     ): ApiResponse<Map<String, Any?>>
+
+    suspend fun updateVMConfig(
+        nodeName: String,
+        vmid: Int,
+        request: VMConfigUpdateRequest
+    ): PveNullResponse {
+        throw UnsupportedOperationException("VM configuration updates are not implemented")
+    }
+
+    suspend fun migrateVM(
+        nodeName: String,
+        vmid: Int,
+        request: QemuMigrationRequest
+    ): ApiResponse<String> {
+        throw UnsupportedOperationException("VM migration is not implemented")
+    }
 
     suspend fun performVMAction(
         nodeName: String,
@@ -237,6 +462,41 @@ interface VmApi {
         nodeName: String,
         vmid: Int
     ): ApiResponse<List<VmSnapshot>>
+
+    suspend fun createVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        request: VMSnapshotCreateRequest
+    ): ApiResponse<String> {
+        throw UnsupportedOperationException("VM snapshot creation is not implemented")
+    }
+
+    suspend fun deleteVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        request: SnapshotDeleteRequest = SnapshotDeleteRequest()
+    ): ApiResponse<String> {
+        throw UnsupportedOperationException("VM snapshot deletion is not implemented")
+    }
+
+    suspend fun rollbackVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        start: Boolean? = null
+    ): ApiResponse<String> {
+        throw UnsupportedOperationException("VM snapshot rollback is not implemented")
+    }
+
+    suspend fun updateVMSnapshotConfig(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        request: SnapshotConfigUpdateRequest
+    ): PveNullResponse {
+        throw UnsupportedOperationException("VM snapshot description update is not implemented")
+    }
 }
 
 class ProxmoxVmApi(
@@ -244,6 +504,13 @@ class ProxmoxVmApi(
 ) : VmApi {
     override suspend fun getVirtualMachines(nodeName: String): ApiResponse<List<VirtualMachine>> {
         return apiService().getVirtualMachines(nodeName)
+    }
+
+    override suspend fun createVM(
+        nodeName: String,
+        request: VMCreateRequest
+    ): ApiResponse<String> {
+        return apiService().createVM(nodeName, request)
     }
 
     override suspend fun getVMStatus(
@@ -258,6 +525,22 @@ class ProxmoxVmApi(
         vmid: Int
     ): ApiResponse<Map<String, Any?>> {
         return apiService().getVMConfig(nodeName, vmid)
+    }
+
+    override suspend fun updateVMConfig(
+        nodeName: String,
+        vmid: Int,
+        request: VMConfigUpdateRequest
+    ): PveNullResponse {
+        return apiService().updateVMConfig(nodeName, vmid, request)
+    }
+
+    override suspend fun migrateVM(
+        nodeName: String,
+        vmid: Int,
+        request: QemuMigrationRequest
+    ): ApiResponse<String> {
+        return apiService().migrateVM(nodeName, vmid, request)
     }
 
     override suspend fun performVMAction(
@@ -282,6 +565,41 @@ class ProxmoxVmApi(
         return apiService().getVMSnapshots(nodeName, vmid)
     }
 
+    override suspend fun createVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        request: VMSnapshotCreateRequest
+    ): ApiResponse<String> {
+        return apiService().createVMSnapshot(nodeName, vmid, request)
+    }
+
+    override suspend fun deleteVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        request: SnapshotDeleteRequest
+    ): ApiResponse<String> {
+        return apiService().deleteVMSnapshot(nodeName, vmid, snapshotName, request)
+    }
+
+    override suspend fun rollbackVMSnapshot(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        start: Boolean?
+    ): ApiResponse<String> {
+        return apiService().rollbackVMSnapshot(nodeName, vmid, snapshotName, start)
+    }
+
+    override suspend fun updateVMSnapshotConfig(
+        nodeName: String,
+        vmid: Int,
+        snapshotName: String,
+        request: SnapshotConfigUpdateRequest
+    ): PveNullResponse {
+        return apiService().updateVMSnapshotConfig(nodeName, vmid, snapshotName, request)
+    }
+
     private fun apiService(): ProxmoxApiService {
         return apiServiceProvider() ?: throw NotAuthenticatedException()
     }
@@ -300,6 +618,33 @@ data class VmActionResult(
     val action: VmPowerAction,
     val taskId: String?
 )
+
+data class VmCreateResult(
+    val nodeName: String,
+    val vmid: Int,
+    val taskId: String?
+)
+
+data class VmMigrationResult(
+    val vmid: Int,
+    val sourceNodeName: String,
+    val targetNodeName: String,
+    val taskId: String?
+)
+
+data class VmSnapshotActionResult(
+    val vmid: Int,
+    val snapshotName: String,
+    val action: VmSnapshotAction,
+    val taskId: String?
+)
+
+enum class VmSnapshotAction {
+    Create,
+    Delete,
+    Rollback,
+    UpdateDescription
+}
 
 data class VmDetail(
     val nodeName: String,
@@ -320,3 +665,9 @@ enum class VmPowerAction(val apiValue: String) {
 }
 
 class NotAuthenticatedException : IllegalStateException("Not authenticated")
+
+private data class SnapshotTarget(
+    val nodeName: String,
+    val vmid: Int,
+    val snapshotName: String
+)

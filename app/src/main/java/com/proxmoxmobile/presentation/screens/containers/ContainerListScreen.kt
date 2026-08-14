@@ -20,11 +20,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
 import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.proxmoxmobile.data.lxc.LxcPowerAction
 import com.proxmoxmobile.data.lxc.LxcRepository
+import com.proxmoxmobile.data.lxc.LxcSnapshotAction
 import com.proxmoxmobile.data.lxc.ProxmoxLxcApi
 import com.proxmoxmobile.data.model.Container
+import com.proxmoxmobile.data.model.GuestType
 import com.proxmoxmobile.data.model.LxcSnapshot
+import com.proxmoxmobile.data.resource.ProxmoxResourceIndexApi
+import com.proxmoxmobile.data.resource.ResourceIndexRepository
 import com.proxmoxmobile.presentation.viewmodel.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.proxmoxmobile.presentation.navigation.Screen
 import com.proxmoxmobile.presentation.navigation.taskDetailRouteForNotice
+import com.proxmoxmobile.presentation.screens.guestcreation.GUEST_CREATION_COMPLETED_KEY
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -108,11 +114,22 @@ fun ContainerListScreen(
         }
     )
     val uiState by lxcListViewModel.uiState.collectAsState()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
     LaunchedEffect(nodeName, lxcListViewModel) {
         lxcListViewModel.loadContainers()
         while (!nodeName.isNullOrBlank()) {
             delay(15000) // Refresh every 15 seconds for containers
+            lxcListViewModel.loadContainers(showLoading = false)
+        }
+    }
+
+    LaunchedEffect(currentBackStackEntry, lxcListViewModel) {
+        val entry = currentBackStackEntry ?: return@LaunchedEffect
+        if (entry.destination.route == Screen.ContainerList.pattern &&
+            entry.savedStateHandle.get<Boolean>(GUEST_CREATION_COMPLETED_KEY) == true
+        ) {
+            entry.savedStateHandle[GUEST_CREATION_COMPLETED_KEY] = false
             lxcListViewModel.loadContainers(showLoading = false)
         }
     }
@@ -228,6 +245,25 @@ fun ContainerListScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        modifier = Modifier.testTag(LXC_CREATE_BUTTON_TAG),
+                        onClick = {
+                            nodeName?.takeIf { it.isNotBlank() }?.let { node ->
+                                navController.navigate(
+                                    Screen.GuestCreate.createRoute(
+                                        node,
+                                        GuestType.Lxc
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !nodeName.isNullOrBlank()
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = stringResource(R.string.container_create)
+                        )
+                    }
                     IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.container_settings))
                     }
@@ -392,7 +428,7 @@ fun ContainerListScreen(
                     detailEnabled = !nodeName.isNullOrBlank(),
                     onDetails = {
                         nodeName?.takeIf { it.isNotBlank() }?.let { node ->
-                            navController.navigate(Screen.ContainerDetailWithNode.createRoute(node, container.vmid))
+                            navController.navigate(Screen.ContainerDetail.createRoute(node, container.vmid))
                         }
                     },
                     taskHistoryEnabled = !nodeName.isNullOrBlank(),
@@ -408,6 +444,7 @@ fun ContainerListScreen(
 }
 
 const val LXC_LAST_TASK_VIEW_TASK_TAG = "lxc_last_task_view_task"
+const val LXC_CREATE_BUTTON_TAG = "lxc_create_button"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -709,34 +746,78 @@ fun ContainerDetailItem(
 @Composable
 fun ContainerDetailScreen(
     vmid: Int,
-    nodeName: String? = null,
+    nodeName: String,
     viewModel: MainViewModel,
     navController: NavController,
-    repositoryOverride: LxcRepository? = null
+    repositoryOverride: LxcRepository? = null,
+    resourceIndexRepositoryOverride: ResourceIndexRepository? = null
 ) {
-    val candidateNodeNames = remember(viewModel, nodeName) {
-        (
-            listOfNotNull(nodeName?.takeIf { it.isNotBlank() }) +
-                viewModel.getCachedNodes().orEmpty().map { it.node }.filter { it.isNotBlank() }
-            )
-            .distinct()
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snapshotCreateTitle = stringResource(R.string.container_snapshot_create_title)
+    val snapshotCreateNameLabel = stringResource(R.string.container_snapshot_create_name)
+    val snapshotCreateDescriptionLabel = stringResource(R.string.container_snapshot_create_description)
+    val snapshotCreateNameHint = stringResource(R.string.container_snapshot_create_name_hint)
+    val snapshotCreateButton = stringResource(R.string.container_snapshot_create)
+    val snapshotDeleteTitle = stringResource(R.string.container_snapshot_delete_title)
+    val snapshotDeleteMessageTemplate = stringResource(R.string.container_snapshot_delete_message)
+    val snapshotRollbackTitle = stringResource(R.string.container_snapshot_rollback_title)
+    val snapshotRollbackMessageTemplate = stringResource(R.string.container_snapshot_rollback_message)
+    val snapshotNameRequiredMessage = stringResource(R.string.container_snapshot_name_required)
+    val snapshotCurrentMessage = stringResource(R.string.container_snapshot_current_unavailable)
+    val snapshotActionInProgressMessage = stringResource(R.string.container_snapshot_action_in_progress)
+    val snapshotDuplicateMessage = stringResource(R.string.container_snapshot_duplicate)
+    val snapshotCreateSuccessTemplate = stringResource(R.string.container_snapshot_create_success)
+    val snapshotDeleteSuccessTemplate = stringResource(R.string.container_snapshot_delete_success)
+    val snapshotRollbackSuccessTemplate = stringResource(R.string.container_snapshot_rollback_success)
+    val snapshotActionErrorTemplate = stringResource(R.string.container_snapshot_action_error)
+    val snapshotTaskIdTemplate = stringResource(R.string.container_snapshot_task_id)
+    val snapshotViewTaskLabel = stringResource(R.string.container_view_task)
+    val editTitle = stringResource(R.string.container_edit_title)
+    val editConfirmTitle = stringResource(R.string.container_edit_confirm_title)
+    val editConfirmTemplate = stringResource(R.string.container_edit_confirm_message)
+    val editSuccessMessage = stringResource(R.string.container_edit_success)
+    val editErrorTemplate = stringResource(R.string.container_edit_error)
+    val editFieldHostname = stringResource(R.string.container_edit_field_hostname)
+    val editFieldCores = stringResource(R.string.container_edit_field_cores)
+    val editFieldMemory = stringResource(R.string.container_edit_field_memory)
+    val editFieldTags = stringResource(R.string.container_edit_field_tags)
+    val migrateTitle = stringResource(R.string.container_migrate_title)
+    val migrateConfirmTitle = stringResource(R.string.container_migrate_confirm_title)
+    val migrateConfirmTemplate = stringResource(R.string.container_migrate_confirm_message)
+    val migrateSuccessTemplate = stringResource(R.string.container_migrate_success)
+    val migrateErrorTemplate = stringResource(R.string.container_migrate_error)
+    val migrateTaskTemplate = stringResource(R.string.container_migrate_task_id)
+    val onlineLabel = stringResource(R.string.container_migrate_online)
+    val commonYes = stringResource(R.string.common_yes)
+    val commonNo = stringResource(R.string.common_no)
+    var showCreateSnapshotDialog by remember { mutableStateOf(false) }
+    var snapshotNameInput by remember { mutableStateOf("") }
+    var snapshotDescriptionInput by remember { mutableStateOf("") }
     val defaultLxcRepository = remember(viewModel) {
         LxcRepository(ProxmoxLxcApi { viewModel.getApiService() })
     }
     val lxcRepository = repositoryOverride ?: defaultLxcRepository
+    val defaultResourceIndexRepository = remember(viewModel) {
+        ResourceIndexRepository(ProxmoxResourceIndexApi { viewModel.getApiService() })
+    }
+    val resourceIndexRepository = resourceIndexRepositoryOverride ?: defaultResourceIndexRepository
     val lxcDetailViewModel: LxcDetailViewModel = composeViewModel(
-        key = "lxc-detail-${nodeName.orEmpty()}-$vmid",
-        factory = remember(vmid, candidateNodeNames, nodeName, lxcRepository) {
+        key = "lxc-detail-$nodeName-$vmid",
+        factory = remember(vmid, nodeName, lxcRepository, resourceIndexRepository) {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     if (modelClass.isAssignableFrom(LxcDetailViewModel::class.java)) {
                         return LxcDetailViewModel(
                             vmid = vmid,
-                            nodeNames = candidateNodeNames,
-                            preferredNodeName = nodeName,
-                            repository = lxcRepository
+                            nodeName = nodeName,
+                            repository = lxcRepository,
+                            taskTracker = viewModel.taskTracker,
+                            snapshotNameRequiredMessage = snapshotNameRequiredMessage,
+                            currentSnapshotUnavailableMessage = snapshotCurrentMessage,
+                            duplicateSnapshotMessage = snapshotDuplicateMessage,
+                            snapshotActionInProgressMessage = snapshotActionInProgressMessage,
+                            resourceIndexRepository = resourceIndexRepository
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -759,7 +840,129 @@ fun ContainerDetailScreen(
     var tempRamAllocation by remember(container?.vmid, container?.maxmem) {
         mutableStateOf(container?.maxmem ?: 512L * 1024L * 1024L)
     }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var editHostnameInput by remember { mutableStateOf("") }
+    var editCoresInput by remember { mutableStateOf("") }
+    var editMemoryInput by remember { mutableStateOf("") }
+    var editTagsInput by remember { mutableStateOf("") }
+    var editValidationError by remember { mutableStateOf<String?>(null) }
+    var showMigrationDialog by remember { mutableStateOf(false) }
+    var migrationTargetInput by remember { mutableStateOf("") }
+    var migrationOnlineInput by remember { mutableStateOf(false) }
+    var migrationValidationError by remember { mutableStateOf<String?>(null) }
     val resourceApiNotImplMsg = stringResource(R.string.container_resource_api_not_implemented)
+
+    LaunchedEffect(uiState.pendingSnapshotActionNotice) {
+        val notice = uiState.pendingSnapshotActionNotice ?: return@LaunchedEffect
+        val message = if (notice.errorMessage != null) {
+            String.format(snapshotActionErrorTemplate, notice.errorMessage)
+        } else {
+            val template = when (notice.action) {
+                LxcSnapshotAction.Create -> snapshotCreateSuccessTemplate
+                LxcSnapshotAction.Delete -> snapshotDeleteSuccessTemplate
+                LxcSnapshotAction.Rollback -> snapshotRollbackSuccessTemplate
+                LxcSnapshotAction.UpdateDescription -> snapshotCreateSuccessTemplate
+            }
+            String.format(template, notice.snapshotName)
+        }
+        val taskRoute = taskDetailRouteForNotice(uiState.nodeName, notice.taskId)
+        val result = snackbarHostState.showSnackbar(
+            message = notice.taskId?.let { "$message\n${String.format(snapshotTaskIdTemplate, it)}" } ?: message,
+            actionLabel = snapshotViewTaskLabel.takeIf { taskRoute != null }
+        )
+        if (result == SnackbarResult.ActionPerformed && taskRoute != null) {
+            navController.navigate(taskRoute)
+        }
+        lxcDetailViewModel.consumeSnapshotActionNotice()
+    }
+
+    LaunchedEffect(uiState.pendingConfigUpdateNotice) {
+        val notice = uiState.pendingConfigUpdateNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            if (notice.errorMessage == null) {
+                editSuccessMessage
+            } else {
+                String.format(editErrorTemplate, notice.errorMessage)
+            }
+        )
+        lxcDetailViewModel.consumeConfigUpdateNotice()
+    }
+
+    LaunchedEffect(uiState.pendingMigrationNotice) {
+        val notice = uiState.pendingMigrationNotice ?: return@LaunchedEffect
+        val taskRoute = taskDetailRouteForNotice(uiState.nodeName, notice.taskId)
+        val message = if (notice.errorMessage == null) {
+            String.format(migrateSuccessTemplate, notice.target)
+        } else {
+            String.format(migrateErrorTemplate, notice.errorMessage)
+        }
+        val result = snackbarHostState.showSnackbar(
+            message = notice.taskId?.let { "$message\n${String.format(migrateTaskTemplate, it)}" } ?: message,
+            actionLabel = snapshotViewTaskLabel.takeIf { taskRoute != null }
+        )
+        if (result == SnackbarResult.ActionPerformed && taskRoute != null) {
+            navController.navigate(taskRoute)
+        }
+        lxcDetailViewModel.consumeMigrationNotice()
+    }
+
+    fun openEditDialog() {
+        val current = uiState.container ?: return
+        editHostnameInput = current.name
+        editCoresInput = current.cpus.toString()
+        editMemoryInput = (current.maxmem / BYTES_PER_MEGABYTE).toString()
+        editTagsInput = current.tags.orEmpty()
+        editValidationError = null
+        showEditDialog = true
+    }
+
+    fun openMigrationDialog() {
+        migrationTargetInput = uiState.migrationTargets.firstOrNull().orEmpty()
+        migrationOnlineInput = uiState.container?.status.equals("running", ignoreCase = true)
+        migrationValidationError = null
+        showMigrationDialog = true
+    }
+
+    fun changedFieldLabels(fields: List<LxcConfigField>): String {
+        return fields.joinToString(", ") { field ->
+            when (field) {
+                LxcConfigField.Hostname -> editFieldHostname
+                LxcConfigField.Cores -> editFieldCores
+                LxcConfigField.Memory -> editFieldMemory
+                LxcConfigField.Tags -> editFieldTags
+            }
+        }
+    }
+
+    fun showDeleteSnapshotConfirmation(snapshot: LxcSnapshot) {
+        if (snapshot.name.equals(CURRENT_SNAPSHOT_NAME, ignoreCase = true)) return
+        viewModel.showConfirmationDialog(
+            MainViewModel.ConfirmationDialog(
+                title = snapshotDeleteTitle,
+                message = String.format(snapshotDeleteMessageTemplate, snapshot.name),
+                onConfirm = {
+                    viewModel.hideConfirmationDialog()
+                    lxcDetailViewModel.deleteSnapshot(snapshot)
+                },
+                onDismiss = { viewModel.hideConfirmationDialog() }
+            )
+        )
+    }
+
+    fun showRollbackSnapshotConfirmation(snapshot: LxcSnapshot) {
+        if (snapshot.name.equals(CURRENT_SNAPSHOT_NAME, ignoreCase = true)) return
+        viewModel.showConfirmationDialog(
+            MainViewModel.ConfirmationDialog(
+                title = snapshotRollbackTitle,
+                message = String.format(snapshotRollbackMessageTemplate, snapshot.name),
+                onConfirm = {
+                    viewModel.hideConfirmationDialog()
+                    lxcDetailViewModel.rollbackSnapshot(snapshot)
+                },
+                onDismiss = { viewModel.hideConfirmationDialog() }
+            )
+        )
+    }
 
     LaunchedEffect(lxcDetailViewModel) {
         lxcDetailViewModel.loadContainer()
@@ -783,7 +986,8 @@ fun ContainerDetailScreen(
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         if (uiState.isLoading) {
             Box(
@@ -828,6 +1032,14 @@ fun ContainerDetailScreen(
                                 }
                             )
                             Text(stringResource(R.string.container_uptime_hours, (container.uptime / 3600).toInt()))
+                            TextButton(
+                                onClick = ::openEditDialog,
+                                enabled = !uiState.configUpdateInProgress
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = editTitle)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(editTitle)
+                            }
                         }
                     }
                 }
@@ -855,6 +1067,73 @@ fun ContainerDetailScreen(
                     }
                 }
 
+                item {
+                    uiState.lastSnapshotTaskNotice?.let { taskNotice ->
+                        val taskId = taskNotice.taskId ?: return@let
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.container_snapshot_last_task_action,
+                                        taskNotice.action.toDisplayLabel(),
+                                        taskNotice.snapshotName
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = String.format(snapshotTaskIdTemplate, taskId),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                taskDetailRouteForNotice(uiState.nodeName, taskId)?.let { taskRoute ->
+                                    TextButton(
+                                        modifier = Modifier.testTag(LXC_DETAIL_SNAPSHOT_VIEW_TASK_TAG),
+                                        onClick = { navController.navigate(taskRoute) }
+                                    ) {
+                                        Icon(Icons.Default.Info, contentDescription = snapshotViewTaskLabel)
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(snapshotViewTaskLabel)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    uiState.lastMigrationTaskNotice?.let { taskNotice ->
+                        val taskId = taskNotice.taskId ?: return@let
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = String.format(migrateSuccessTemplate, taskNotice.target),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = String.format(migrateTaskTemplate, taskId),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                taskDetailRouteForNotice(uiState.nodeName, taskId)?.let { taskRoute ->
+                                    TextButton(onClick = { navController.navigate(taskRoute) }) {
+                                        Text(snapshotViewTaskLabel)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Resource Management Section
                 item {
                     LxcSnapshotsCard(
@@ -862,9 +1141,18 @@ fun ContainerDetailScreen(
                         isLoading = uiState.isSnapshotsLoading,
                         isRefreshing = uiState.isSnapshotsRefreshing,
                         errorMessage = uiState.snapshotErrorMessage,
+                        actionInProgress = uiState.snapshotActionInProgress,
+                        onCreate = {
+                            snapshotNameInput = ""
+                            snapshotDescriptionInput = ""
+                            showCreateSnapshotDialog = true
+                        },
                         onRefresh = {
                             lxcDetailViewModel.loadSnapshots(showLoading = false)
-                        }
+                        },
+                        onDelete = ::showDeleteSnapshotConfirmation,
+                        onRollback = ::showRollbackSnapshotConfirmation,
+                        createEnabled = uiState.snapshotActionInProgress == null
                     )
                 }
 
@@ -944,6 +1232,36 @@ fun ContainerDetailScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
+
+                            OutlinedButton(
+                                onClick = ::openMigrationDialog,
+                                enabled = uiState.migrationTargets.isNotEmpty() &&
+                                    !uiState.isMigrationTargetsLoading &&
+                                    uiState.migrationInProgress == null,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(migrateTitle)
+                            }
+                            if (uiState.isMigrationTargetsLoading) {
+                                Text(
+                                    text = stringResource(R.string.container_migrate_targets_loading),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            uiState.migrationTargetsErrorMessage?.let {
+                                Text(
+                                    text = stringResource(R.string.container_migrate_targets_error, it),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            uiState.migrationErrorMessage?.let {
+                                Text(
+                                    text = String.format(migrateErrorTemplate, it),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
 
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1123,6 +1441,220 @@ fun ContainerDetailScreen(
             }
         )
     }
+
+    if (showCreateSnapshotDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateSnapshotDialog = false },
+            title = { Text(snapshotCreateTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = snapshotNameInput,
+                        onValueChange = { snapshotNameInput = it },
+                        label = { Text(snapshotCreateNameLabel) },
+                        placeholder = { Text(snapshotCreateNameHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = snapshotDescriptionInput,
+                        onValueChange = { snapshotDescriptionInput = it },
+                        label = { Text(snapshotCreateDescriptionLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCreateSnapshotDialog = false
+                        lxcDetailViewModel.createSnapshot(snapshotNameInput, snapshotDescriptionInput)
+                    },
+                    enabled = snapshotNameInput.trim().isNotBlank() && uiState.snapshotActionInProgress == null
+                ) {
+                    Text(snapshotCreateButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateSnapshotDialog = false }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            }
+        )
+    }
+
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text(editTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editHostnameInput,
+                        onValueChange = { editHostnameInput = it },
+                        label = { Text(editFieldHostname) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editCoresInput,
+                        onValueChange = { editCoresInput = it },
+                        label = { Text(editFieldCores) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editMemoryInput,
+                        onValueChange = { editMemoryInput = it },
+                        label = { Text(editFieldMemory) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editTagsInput,
+                        onValueChange = { editTagsInput = it },
+                        label = { Text(editFieldTags) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    editValidationError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (
+                            val validation = lxcDetailViewModel.validateConfigEdit(
+                                editHostnameInput,
+                                editCoresInput,
+                                editMemoryInput,
+                                editTagsInput
+                            )
+                        ) {
+                            is LxcConfigEditValidation.Invalid -> {
+                                editValidationError = validation.message
+                            }
+                            is LxcConfigEditValidation.Valid -> {
+                                showEditDialog = false
+                                editValidationError = null
+                                viewModel.showConfirmationDialog(
+                                    MainViewModel.ConfirmationDialog(
+                                        title = editConfirmTitle,
+                                        message = String.format(
+                                            editConfirmTemplate,
+                                            changedFieldLabels(validation.edit.changedFields)
+                                        ),
+                                        onConfirm = {
+                                            viewModel.hideConfirmationDialog()
+                                            lxcDetailViewModel.applyConfigEdit(validation.edit)
+                                        },
+                                        onDismiss = { viewModel.hideConfirmationDialog() }
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    enabled = !uiState.configUpdateInProgress
+                ) {
+                    Text(stringResource(R.string.dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            }
+        )
+    }
+
+    if (showMigrationDialog) {
+        var targetMenuExpanded by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showMigrationDialog = false },
+            title = { Text(migrateTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.container_migrate_target))
+                    Box {
+                        TextButton(
+                            onClick = { targetMenuExpanded = true },
+                            enabled = uiState.migrationTargets.isNotEmpty()
+                        ) {
+                            Text(migrationTargetInput.ifBlank {
+                                stringResource(R.string.container_migrate_target_empty)
+                            })
+                        }
+                        DropdownMenu(
+                            expanded = targetMenuExpanded,
+                            onDismissRequest = { targetMenuExpanded = false }
+                        ) {
+                            uiState.migrationTargets.forEach { target ->
+                                DropdownMenuItem(
+                                    text = { Text(target) },
+                                    onClick = {
+                                        migrationTargetInput = target
+                                        targetMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = migrationOnlineInput,
+                            onCheckedChange = { migrationOnlineInput = it }
+                        )
+                        Text(onlineLabel)
+                    }
+                    migrationValidationError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (val validation = lxcDetailViewModel.validateMigrationTarget(migrationTargetInput)) {
+                            is MigrationTargetValidation.Invalid -> {
+                                migrationValidationError = validation.message
+                            }
+                            is MigrationTargetValidation.Valid -> {
+                                showMigrationDialog = false
+                                migrationValidationError = null
+                                viewModel.showConfirmationDialog(
+                                    MainViewModel.ConfirmationDialog(
+                                        title = migrateConfirmTitle,
+                                        message = String.format(
+                                            migrateConfirmTemplate,
+                                            validation.target,
+                                            onlineLabel,
+                                            if (migrationOnlineInput) commonYes else commonNo
+                                        ),
+                                        onConfirm = {
+                                            viewModel.hideConfirmationDialog()
+                                            lxcDetailViewModel.migrate(validation.target, migrationOnlineInput)
+                                        },
+                                        onDismiss = { viewModel.hideConfirmationDialog() }
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    enabled = !uiState.isMigrationTargetsLoading && uiState.migrationInProgress == null
+                ) {
+                    Text(stringResource(R.string.dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMigrationDialog = false }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1131,7 +1663,12 @@ private fun LxcSnapshotsCard(
     isLoading: Boolean,
     isRefreshing: Boolean,
     errorMessage: String?,
-    onRefresh: () -> Unit
+    actionInProgress: LxcSnapshotActionInProgress?,
+    onCreate: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: (LxcSnapshot) -> Unit,
+    onRollback: (LxcSnapshot) -> Unit,
+    createEnabled: Boolean
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1154,6 +1691,9 @@ private fun LxcSnapshotsCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = onCreate, enabled = createEnabled && !isLoading && !isRefreshing) {
+                    Text(stringResource(R.string.container_snapshot_create))
+                }
                 IconButton(
                     onClick = onRefresh,
                     enabled = !isLoading && !isRefreshing
@@ -1163,7 +1703,7 @@ private fun LxcSnapshotsCard(
             }
 
             when {
-                isLoading -> {
+                isLoading && snapshots.isEmpty() -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
@@ -1173,27 +1713,30 @@ private fun LxcSnapshotsCard(
                         Text(stringResource(R.string.container_snapshots_loading))
                     }
                 }
-                errorMessage != null -> {
-                    Text(
-                        text = stringResource(R.string.container_snapshots_error, errorMessage),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                snapshots.isEmpty() -> {
-                    Text(
-                        text = stringResource(R.string.container_snapshots_empty),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 else -> {
-                    snapshots.forEach { snapshot ->
-                        LxcSnapshotRow(snapshot)
+                    errorMessage?.let {
+                        Text(
+                            text = stringResource(R.string.container_snapshots_error, it),
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
-                    Text(
-                        text = stringResource(R.string.container_snapshots_actions_planned),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (snapshots.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.container_snapshots_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    snapshots.forEach { snapshot ->
+                        LxcSnapshotRow(
+                            snapshot = snapshot,
+                            actionInProgress = actionInProgress,
+                            onDelete = onDelete,
+                            onRollback = onRollback
+                        )
+                    }
+                    if (isRefreshing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
                 }
             }
         }
@@ -1201,7 +1744,14 @@ private fun LxcSnapshotsCard(
 }
 
 @Composable
-private fun LxcSnapshotRow(snapshot: LxcSnapshot) {
+private fun LxcSnapshotRow(
+    snapshot: LxcSnapshot,
+    actionInProgress: LxcSnapshotActionInProgress?,
+    onDelete: (LxcSnapshot) -> Unit,
+    onRollback: (LxcSnapshot) -> Unit
+) {
+    val isCurrent = snapshot.name.equals(CURRENT_SNAPSHOT_NAME, ignoreCase = true)
+    val actionBusy = actionInProgress != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1211,7 +1761,7 @@ private fun LxcSnapshotRow(snapshot: LxcSnapshot) {
         Icon(
             imageVector = Icons.Filled.History,
             contentDescription = null,
-            tint = if (snapshot.name == "current") {
+            tint = if (isCurrent) {
                 MaterialTheme.colorScheme.tertiary
             } else {
                 MaterialTheme.colorScheme.primary
@@ -1245,8 +1795,45 @@ private fun LxcSnapshotRow(snapshot: LxcSnapshot) {
                 )
             }
         }
+        if (isCurrent) {
+            Text(
+                text = stringResource(R.string.container_snapshot_current),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+        IconButton(
+            onClick = { onRollback(snapshot) },
+            enabled = !isCurrent && !actionBusy,
+            modifier = Modifier.testTag(LXC_DETAIL_SNAPSHOT_ROLLBACK_TAG)
+        ) {
+            Icon(Icons.Filled.Restore, contentDescription = stringResource(R.string.container_snapshot_rollback))
+        }
+        IconButton(
+            onClick = { onDelete(snapshot) },
+            enabled = !isCurrent && !actionBusy,
+            modifier = Modifier.testTag(LXC_DETAIL_SNAPSHOT_DELETE_TAG)
+        ) {
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.container_snapshot_delete))
+        }
     }
 }
+
+@Composable
+private fun LxcSnapshotAction.toDisplayLabel(): String {
+    return when (this) {
+        LxcSnapshotAction.Create -> stringResource(R.string.container_snapshot_create)
+        LxcSnapshotAction.Delete -> stringResource(R.string.container_snapshot_delete)
+        LxcSnapshotAction.Rollback -> stringResource(R.string.container_snapshot_rollback)
+        LxcSnapshotAction.UpdateDescription -> stringResource(R.string.container_snapshot_create)
+    }
+}
+
+const val LXC_DETAIL_SNAPSHOT_VIEW_TASK_TAG = "lxc_detail_snapshot_view_task"
+const val LXC_DETAIL_SNAPSHOT_DELETE_TAG = "lxc_detail_snapshot_delete"
+const val LXC_DETAIL_SNAPSHOT_ROLLBACK_TAG = "lxc_detail_snapshot_rollback"
+private const val CURRENT_SNAPSHOT_NAME = "current"
+private const val BYTES_PER_MEGABYTE = 1024L * 1024L
 
 // Helper function to format bytes
 fun formatBytes(bytes: Long): String {
