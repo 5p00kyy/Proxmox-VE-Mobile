@@ -127,11 +127,11 @@ class ProxmoxMutationContractTest {
     fun taskMutationResponseRemainsScalar() {
         val responseType = object : TypeToken<ApiResponse<String>>() {}.type
         val response = gson.fromJson<ApiResponse<String>>(
-            "{\"data\":\"UPID:pve:0001:0002:0003:qmstart:100:root@pam:\"}",
+            "{\"data\":\"UPID:pve:0001:0002:0003:qmstart:100:fixture@pam:\"}",
             responseType
         )
 
-        assertEquals("UPID:pve:0001:0002:0003:qmstart:100:root@pam:", response.data)
+        assertEquals("UPID:pve:0001:0002:0003:qmstart:100:fixture@pam:", response.data)
         assertFalse(response.data.isBlank())
     }
 

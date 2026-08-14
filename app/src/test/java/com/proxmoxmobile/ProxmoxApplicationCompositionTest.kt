@@ -123,7 +123,7 @@ class ProxmoxApplicationCompositionTest {
                 exitstatus = exitstatus,
                 starttime = 1L,
                 endtime = null,
-                user = "root@pam",
+                user = "fixture@pam",
                 saved = false
             )
         }
