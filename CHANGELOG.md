@@ -11,6 +11,8 @@ The project follows the spirit of Keep a Changelog and will use Semantic Version
 - `dev` integration branch workflow for next-beta development, with normal feature/fix work targeting `dev` and public beta tags cut from `main`.
 - Shared typed errors for authentication, permission, validation, TLS, connectivity, missing resources, server failures, and unknown failures across repository-backed features.
 - Generation-aware global session expiration when the active authenticated client receives HTTP 401, without automatically replaying requests.
+- Interactive password TFA, ticket renewal, and API-token permission probing.
+- VM and LXC snapshot, common configuration edit, migration, backup, restore, and creation workflows with explicit review and task tracking.
 
 ### Changed
 
@@ -20,6 +22,7 @@ The project follows the spirit of Keep a Changelog and will use Semantic Version
 - Repository and authentication boundaries now preserve coroutine cancellation instead of converting cancelled work into user-visible request failures.
 - The Gradle wrapper now uses stable Gradle 8.2 instead of a Gradle 9 milestone build.
 - Local cleartext network exceptions are debug-only, release HTTP/authentication diagnostics are disabled, and unused privileged manifest permissions have been removed.
+- Guest and task routes now preserve explicit node identity, and submitted tasks are tracked for the active app process.
 
 ## [v0.1.0-beta.2] - 2026-06-07
 

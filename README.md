@@ -71,13 +71,16 @@ Implemented beta capabilities:
 - Dashboard node listing, basic status display, task activity summary, polling, and manual refresh through a repository-backed feature ViewModel.
 - Node detail status loading through a repository-backed feature ViewModel, reachable from dashboard node cards with node identity preserved.
 - VM list/detail loading plus start, graceful shutdown, force stop, reboot, delete, returned task notices, direct task-detail links, VMID-filtered task history, and read-only config/snapshot visibility through repository-backed feature ViewModels.
+- VM snapshot create, delete, rollback, migration, safe common configuration edits, and node-scoped creation with review and task follow-up.
 - Container list loading plus start, graceful shutdown, force stop, reboot, delete, returned task notices, direct task-detail links, and VMID-filtered task history through a repository-backed feature ViewModel.
 - Container detail status and snapshot visibility through a repository-backed feature ViewModel, reachable from the LXC list with node identity preserved.
+- LXC snapshot create, delete, rollback, migration, safe common configuration edits, and node-scoped creation with review and task follow-up.
 - Task history loading through a repository-backed feature ViewModel, with node selection, status/type/VMID filters, detail/status, task log viewing, and running-task stop requests.
 - Storage listing and read-only storage content browsing through a repository-backed feature ViewModel with loading, error, refresh, and empty states.
 - Network interface listing through a repository-backed feature ViewModel with loading, error, retry, refresh, and cached-node selection.
 - User listing through a repository-backed feature ViewModel with loading, error, retry, refresh, and empty states.
 - Backup listing through a repository-backed feature ViewModel with node selection, storage filtering, partial-storage warnings, retry, refresh, and empty states.
+- Node-level backup creation, guarded QEMU/LXC restore, and backup deletion with archive validation, collision checks, review, and task follow-up.
 - Cluster status through a repository-backed read-only screen with quorum, vote, and node membership state.
 
 What is clearly incomplete or only partially implemented:
@@ -95,8 +98,8 @@ These limitations apply to the current `v0.1.0-beta.2` release and should be ref
 
 - Guest console access is outside the current beta scope.
 - VM and LXC configuration editing is outside the current beta scope.
-- Snapshot create, delete, and rollback are outside the current beta scope.
-- Backup create, restore, download, and delete are outside the current beta scope.
+- Guest console access remains outside the current beta scope.
+- Backup download remains outside the current beta scope.
 - User create, edit, and delete flows are outside the current beta scope.
 - Node reboot, shutdown, shell, and advanced service actions are outside the current beta scope.
 - Storage, network, user, backup, and cluster areas are primarily read-only.

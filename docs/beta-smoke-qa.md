@@ -26,7 +26,7 @@ This table is the readiness source used by `scripts/beta-qa-status.sh` and the f
 
 | Gate | Status | Evidence | Release decision |
 | --- | --- | --- | --- |
-| Automated beta gate | Pass | `test`, `lint`, debug/release assembly, debug instrumentation compile, `qaRelease` instrumentation compile, public hygiene, and version/tag checks pass locally and in Android CI. | Required before tag |
+| Automated beta gate | Pass | `test`, `lint`, debug/release assembly, debug instrumentation compile, connected debug instrumentation tests on a deterministic API 34 emulator, `qaRelease` instrumentation compile, public hygiene, and version/tag checks pass locally and in Android CI. | Required before tag |
 | Emulator install and launch | Pass | Pixel-class Android emulator installed and launched the app from Android Studio/debug builds. | Required before tag |
 | Real password login and dashboard smoke | Pass | User-supplied Proxmox VE environment reached dashboard; private connection details intentionally not recorded. | Required before tag |
 | Core read-only route smoke | Pass | Dashboard, node detail, VM/LXC lists and details, task detail, storage/content, network, users, backups, cluster, and settings rendered through live smoke, fake-backed instrumentation, or both. | Required before tag |

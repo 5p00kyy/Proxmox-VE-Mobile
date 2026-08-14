@@ -22,12 +22,12 @@ Planned work, in delivery order:
 
 1. [x] Keep one authenticated API client per active session and discard it on logout or failed reauthentication.
 2. [x] Preserve coroutine cancellation and centralize actionable API/auth/permission error mapping.
-3. [ ] Add ticket expiration, renewal, and global unauthorized-session handling. Generation-aware global HTTP 401 invalidation is complete without automatic request replay; proactive expiration and safe ticket renewal remain.
-4. Validate API-token access through an authenticated capability endpoint and expose restricted-permission state honestly.
-5. Ground write endpoint declarations and DTO fixtures in the official PVE 8 and PVE 9 schemas.
+3. [x] Add ticket expiration, renewal, and global unauthorized-session handling. Renewal is single-flight and generation-safe; no failed request is automatically replayed.
+4. [ ] Validate API-token access through an authenticated capability endpoint and expose restricted-permission state honestly. Authentication now probes `/access/permissions`; feature-level restricted-permission presentation remains.
+5. [ ] Ground write endpoint declarations and DTO fixtures in the official PVE 8 and PVE 9 schemas. Core mutation request/response fixtures are in place; full supported-read coverage and live validation remain.
 6. [x] Remove release HTTP logging and unused privileged manifest permissions.
-7. Replace cached-node and first-node assumptions with a cluster resource index and explicit resource identity.
-8. Add application-scoped task tracking so submitted operations survive navigation.
+7. [x] Replace cached-node and first-node assumptions with a cluster resource index and explicit resource identity.
+8. [x] Add application-scoped task tracking so submitted operations survive navigation.
 
 Exit criteria:
 
@@ -40,13 +40,15 @@ Exit criteria:
 
 After the foundation exit criteria are met, delivery should proceed as vertical user workflows rather than another generalized refactor:
 
-1. VM and LXC snapshot create, rollback, and delete.
-2. Common VM and LXC edits for CPU, memory, name/hostname, description, tags, and autostart.
-3. Guest migration.
-4. Backup creation through `vzdump`, followed by guarded restore.
-5. VM and LXC creation wizards with schema-backed validation and a final review step.
+1. [x] VM and LXC snapshot create, rollback, and delete.
+2. [ ] Common VM and LXC edits for CPU, memory, name/hostname, description, tags, and autostart. Name/hostname, CPU, memory, and tags are implemented; description and autostart remain until both guest config paths provide safe current values.
+3. [x] Guest migration.
+4. [x] Backup creation through `vzdump`, followed by guarded restore.
+5. [x] VM and LXC creation wizards with schema-backed validation and a final review step.
 
 Each mutation must submit through a repository, show its effective parameters and impact before confirmation, surface the returned UPID, and provide task completion or failure details.
+
+The implemented workflows on `dev` still require disposable PVE 8 live validation before a public release. PVE 9 fixtures and compatibility checks are maintained, but PVE 9 is not a supported release claim until its live validation evidence is recorded.
 
 ## Executive Direction
 
