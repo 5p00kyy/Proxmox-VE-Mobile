@@ -1,0 +1,15 @@
+{
+  "data": {
+    "upid": "UPID:pve8-node:00000021:00000021:00000021:qmstart:100:fixture@pam:",
+    "id": "100",
+    "node": "pve8-node",
+    "pid": 4321,
+    "pstart": 1700000000,
+    "type": "qmstart",
+    "status": "stopped",
+    "exitstatus": "ERROR: synthetic task failure",
+    "starttime": 1700000300,
+    "endtime": 1700000305,
+    "user": "fixture@pam"
+  }
+}

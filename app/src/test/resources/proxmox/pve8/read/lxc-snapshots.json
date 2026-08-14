@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "name": "current",
+      "description": null,
+      "snaptime": null,
+      "vmstate": 0,
+      "parent": null
+    },
+    {
+      "name": "before-maintenance",
+      "description": "Synthetic fixture snapshot",
+      "snaptime": 1700000200,
+      "vmstate": 0,
+      "parent": "current"
+    }
+  ]
+}

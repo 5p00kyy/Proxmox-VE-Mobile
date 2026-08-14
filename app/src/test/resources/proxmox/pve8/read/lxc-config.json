@@ -1,0 +1,9 @@
+{
+  "data": {
+    "hostname": "fixture-lxc",
+    "cores": 2,
+    "memory": 1024,
+    "tags": "fixture;lxc",
+    "digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+  }
+}

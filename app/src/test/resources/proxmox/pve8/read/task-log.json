@@ -1,0 +1,12 @@
+{
+  "data": [
+    {
+      "n": 1,
+      "t": "starting synthetic task"
+    },
+    {
+      "n": 2,
+      "t": "ERROR: synthetic task failure"
+    }
+  ]
+}

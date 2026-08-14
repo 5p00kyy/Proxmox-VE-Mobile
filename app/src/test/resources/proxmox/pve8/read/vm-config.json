@@ -1,0 +1,9 @@
+{
+  "data": {
+    "name": "fixture-vm",
+    "cores": 2,
+    "memory": 2048,
+    "tags": "fixture;vm",
+    "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}

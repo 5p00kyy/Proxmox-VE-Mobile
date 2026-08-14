@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "vmid": 110,
+      "name": "fixture-lxc",
+      "status": "stopped",
+      "cpu": 0,
+      "maxcpu": 2,
+      "mem": 0,
+      "maxmem": 1073741824,
+      "uptime": 0,
+      "template": false,
+      "cpus": 2,
+      "disk": 2147483648,
+      "diskread": 0,
+      "diskwrite": 0,
+      "netin": 0,
+      "netout": 0,
+      "tags": "fixture;container"
+    }
+  ]
+}

@@ -30,3 +30,8 @@ Provenance:
 Phase 1 tests response parsing and separately verifies the declared mutation
 form contracts. These fixture tests do not make live network requests. Mutation
 samples use the documented raw UPID response shape.
+
+The PVE 8 read fixtures additionally cover VM and LXC inventory, snapshots,
+selected configuration fields, effective permissions, terminal task failures,
+task logs, and the standard `data` plus `errors` failure envelope. They are
+schema fixtures only and do not establish live compatibility or support.

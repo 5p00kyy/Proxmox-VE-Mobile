@@ -1,0 +1,11 @@
+{
+  "data": {
+    "/": {
+      "Sys.Audit": true
+    },
+    "/vms/100": {
+      "VM.Audit": true,
+      "VM.PowerMgmt": true
+    }
+  }
+}

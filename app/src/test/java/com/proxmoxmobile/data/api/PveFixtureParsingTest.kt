@@ -1,12 +1,18 @@
 package com.proxmoxmobile.data.api
 
 import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonParser
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.model.Container
+import com.proxmoxmobile.data.model.LxcSnapshot
 import com.proxmoxmobile.data.model.Node
 import com.proxmoxmobile.data.model.Task
+import com.proxmoxmobile.data.model.TaskLogEntry
 import com.proxmoxmobile.data.model.VirtualMachine
+import com.proxmoxmobile.data.model.VmSnapshot
 import java.lang.reflect.Type
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PveFixtureParsingTest {
@@ -64,8 +70,65 @@ class PveFixtureParsingTest {
         }
     }
 
+    @Test
+    fun pve8OperationalReadFixtures_parseGuestSnapshotsConfigPermissionsAndTaskFailures() {
+        val containers = parse<List<Container>>(
+            pve8Fixture("read", "containers.json"),
+            object : TypeToken<ApiResponse<List<Container>>>() {}.type
+        )
+        val vmSnapshots = parse<List<VmSnapshot>>(
+            pve8Fixture("read", "vm-snapshots.json"),
+            object : TypeToken<ApiResponse<List<VmSnapshot>>>() {}.type
+        )
+        val lxcSnapshots = parse<List<LxcSnapshot>>(
+            pve8Fixture("read", "lxc-snapshots.json"),
+            object : TypeToken<ApiResponse<List<LxcSnapshot>>>() {}.type
+        )
+        val vmConfig = parse<Map<String, Any?>>(
+            pve8Fixture("read", "vm-config.json"),
+            object : TypeToken<ApiResponse<Map<String, Any?>>>() {}.type
+        )
+        val lxcConfig = parse<Map<String, Any?>>(
+            pve8Fixture("read", "lxc-config.json"),
+            object : TypeToken<ApiResponse<Map<String, Any?>>>() {}.type
+        )
+        val permissions = parse<Map<String, Map<String, Boolean>>>(
+            pve8Fixture("read", "access-permissions.json"),
+            object : TypeToken<ApiResponse<Map<String, Map<String, Boolean>>>>() {}.type
+        )
+        val failedTask = parse<Task>(
+            pve8Fixture("read", "task-status-failed.json"),
+            object : TypeToken<ApiResponse<Task>>() {}.type
+        )
+        val taskLog = parse<List<TaskLogEntry>>(
+            pve8Fixture("read", "task-log.json"),
+            object : TypeToken<ApiResponse<List<TaskLogEntry>>>() {}.type
+        )
+
+        assertEquals(110, containers.data.single().vmid)
+        assertEquals("before-upgrade", vmSnapshots.data.last().name)
+        assertEquals("before-maintenance", lxcSnapshots.data.last().name)
+        assertEquals("fixture-vm", vmConfig.data["name"])
+        assertEquals("fixture-lxc", lxcConfig.data["hostname"])
+        assertTrue(permissions.data.getValue("/vms/100").getValue("VM.PowerMgmt"))
+        assertEquals("ERROR: synthetic task failure", failedTask.data.exitstatus)
+        assertEquals("ERROR: synthetic task failure", taskLog.data.last().text)
+    }
+
+    @Test
+    fun pve8ErrorFixture_preservesTheDocumentedDataAndErrorsEnvelope() {
+        val response = JsonParser.parseString(pve8Fixture("read", "error-response.json")).asJsonObject
+
+        assertTrue(response.get("data").isJsonNull)
+        assertEquals("synthetic validation failure", response.getAsJsonObject("errors").get("vmid").asString)
+    }
+
     private fun <T> parse(json: String, type: Type): ApiResponse<T> {
         return gson.fromJson(json, type)
+    }
+
+    private fun pve8Fixture(family: String, fileName: String): String {
+        return FixtureVersion.PVE_8.fixture(family, fileName)
     }
 
     private enum class FixtureVersion(
