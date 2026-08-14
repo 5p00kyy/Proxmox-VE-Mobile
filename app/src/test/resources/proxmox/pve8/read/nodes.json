@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "node": "pve8-node",
+      "status": "online",
+      "cpu": 0.0312,
+      "level": "",
+      "maxcpu": 4,
+      "maxmem": 8589934592,
+      "mem": 1073741824,
+      "ssl_fingerprint": "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF",
+      "uptime": 86400
+    }
+  ]
+}

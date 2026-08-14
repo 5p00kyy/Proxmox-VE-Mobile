@@ -6,6 +6,7 @@ import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Task
 import com.proxmoxmobile.data.model.TaskLogEntry
+import com.proxmoxmobile.data.model.PveNullResponse
 import kotlinx.coroutines.CancellationException
 
 class TaskRepository(
@@ -162,7 +163,7 @@ interface TaskApi {
     suspend fun abortTask(
         nodeName: String,
         upid: String
-    ): ApiResponse<Map<String, String>>
+    ): PveNullResponse
 }
 
 class ProxmoxTaskApi(
@@ -202,7 +203,7 @@ class ProxmoxTaskApi(
     override suspend fun abortTask(
         nodeName: String,
         upid: String
-    ): ApiResponse<Map<String, String>> {
+    ): PveNullResponse {
         return apiService().deleteTask(nodeName, upid)
     }
 

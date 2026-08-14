@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "upid": "UPID:pve8-node:00000001:00000001:00000001:qmstart:100:fixture@pam:",
+      "id": "100",
+      "node": "pve8-node",
+      "pid": 1234,
+      "pstart": 1000,
+      "type": "qmstart",
+      "status": "stopped",
+      "exitstatus": "OK",
+      "starttime": 1700000000,
+      "endtime": 1700000005,
+      "user": "fixture@pam"
+    }
+  ]
+}

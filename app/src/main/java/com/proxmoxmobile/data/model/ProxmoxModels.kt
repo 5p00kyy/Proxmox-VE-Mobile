@@ -6,7 +6,9 @@ import com.google.gson.annotations.SerializedName
 data class LoginRequest(
     val username: String,
     val password: String,
-    val realm: String = "pam"
+    val realm: String? = "pam",
+    val otp: String? = null,
+    val tfaChallenge: String? = null
 )
 
 data class LoginResponse(
@@ -15,11 +17,15 @@ data class LoginResponse(
 
 data class LoginData(
     @SerializedName("ticket")
-    val ticket: String,
+    val ticket: String?,
     @SerializedName("CSRFPreventionToken")
-    val csrfToken: String,
+    val csrfToken: String?,
     @SerializedName("username")
-    val username: String
+    val username: String,
+    @SerializedName("tfa-challenge")
+    val tfaChallenge: String? = null,
+    @SerializedName("NeedTFA")
+    val tfaRequired: Boolean = false
 )
 
 // Node Models
@@ -101,16 +107,25 @@ data class VirtualMachine(
 
 data class VMCreateRequest(
     val vmid: Int,
-    val name: String,
-    val cores: Int = 1,
-    val memory: Int = 512,
-    val ostype: String = "l26",
-    val scsi0: String = "local-lvm:32",
-    val net0: String = "virtio,bridge=vmbr0"
+    val name: String? = null,
+    val cores: Int? = null,
+    val memory: Int? = null,
+    val ostype: String? = null,
+    val scsi0: String? = null,
+    val net0: String? = null,
+    val description: String? = null,
+    val archive: String? = null,
+    val storage: String? = null,
+    val force: Boolean? = null
 )
 
 data class VMActionRequest(
-    val action: String // start, stop, shutdown, reset, resume, suspend
+    val action: String,
+    val timeout: Int? = null,
+    val forceStop: Boolean? = null,
+    val keepActive: Boolean? = null,
+    val todisk: Boolean? = null,
+    val statestorage: String? = null
 )
 
 data class VmSnapshot(
@@ -143,12 +158,17 @@ data class Container(
 
 data class ContainerCreateRequest(
     val vmid: Int,
-    val hostname: String,
     val ostemplate: String,
-    val cores: Int = 1,
-    val memory: Int = 512,
-    val rootfs: String = "local-lvm:8",
-    val net0: String = "name=eth0,bridge=vmbr0,ip=dhcp"
+    val hostname: String? = null,
+    val cores: Int? = null,
+    val memory: Int? = null,
+    val rootfs: String? = null,
+    val net0: String? = null,
+    val storage: String? = null,
+    val password: String? = null,
+    val start: Boolean? = null,
+    val restore: Boolean? = null,
+    val force: Boolean? = null
 )
 
 data class LxcSnapshot(
@@ -251,14 +271,16 @@ data class Backup(
     val format: String,
     val ctime: Long,
     val content: String,
-    val notes: String?
+    val notes: String?,
+    val protectedContent: Boolean = false
 )
 
 data class BackupCreateRequest(
-    val storage: String,
-    val compress: String = "lz4",
-    val mode: String = "snapshot",
-    val notes: String? = null
+    val vmid: String? = null,
+    val storage: String? = null,
+    val compress: String? = null,
+    val mode: String? = null,
+    val notesTemplate: String? = null
 )
 
 // Cluster Models
@@ -304,6 +326,10 @@ data class ApiResponse<T>(
     val data: T,
     val success: Boolean = true
 )
+
+typealias PveTaskResponse = ApiResponse<String>
+typealias PveNullResponse = ApiResponse<Unit?>
+typealias PveOptionalTaskResponse = ApiResponse<String?>
 
 data class ApiError(
     val data: String?,

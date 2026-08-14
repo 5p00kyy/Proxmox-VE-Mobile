@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "vmid": 100,
+      "name": "web",
+      "status": "running",
+      "cpu": 0.125,
+      "maxcpu": 2,
+      "mem": 536870912,
+      "maxmem": 2147483648,
+      "uptime": 3600,
+      "template": false,
+      "cpus": 2,
+      "disk": 10737418240,
+      "diskread": 4096,
+      "diskwrite": 8192,
+      "netin": 16384,
+      "netout": 32768,
+      "qmpstatus": "running",
+      "running_machine": "pc-i440fx-8.1",
+      "running_qemu": "8.1.2",
+      "tags": "fixture"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 package com.proxmoxmobile.data.task
 
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.model.PveNullResponse
 import com.proxmoxmobile.data.model.Task
 import com.proxmoxmobile.data.model.TaskLogEntry
 import kotlinx.coroutines.runBlocking
@@ -207,9 +208,9 @@ class TaskRepositoryTest {
         override suspend fun abortTask(
             nodeName: String,
             upid: String
-        ): ApiResponse<Map<String, String>> {
+        ): PveNullResponse {
             abortedUpid = upid
-            return ApiResponse(emptyMap())
+            return ApiResponse(null)
         }
     }
 

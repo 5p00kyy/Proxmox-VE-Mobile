@@ -10,8 +10,13 @@ interface ProxmoxApiService {
     suspend fun getVersion(): ApiResponse<Map<String, String>>
 
     // Authentication
+    @FormUrlEncoded
     @POST("api2/json/access/ticket")
-    suspend fun login(@Body request: LoginRequest): LoginResponse
+    suspend fun login(@FieldMap fields: Map<String, String>): LoginResponse
+
+    // Authenticated capability probe. Unlike /version, this endpoint evaluates the caller.
+    @GET("api2/json/access/permissions")
+    suspend fun getAccessPermissions(): ApiResponse<Map<String, Any?>>
 
     // Nodes
     @GET("api2/json/nodes")
@@ -43,23 +48,36 @@ interface ProxmoxApiService {
     ): ApiResponse<Map<String, Any?>>
 
     @POST("api2/json/nodes/{node}/qemu")
+    @FormUrlEncoded
     suspend fun createVM(
         @Path("node") node: String,
-        @Body request: VMCreateRequest
-    ): ApiResponse<Map<String, String>>
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
 
+    @FormUrlEncoded
     @POST("api2/json/nodes/{node}/qemu/{vmid}/status/{action}")
     suspend fun performVMAction(
         @Path("node") node: String,
         @Path("vmid") vmid: Int,
-        @Path("action") action: String
-    ): ApiResponse<String>
+        @Path("action") action: String,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
 
-    @DELETE("api2/json/nodes/{node}/qemu/{vmid}")
+    @FormUrlEncoded
+    @HTTP(method = "DELETE", path = "api2/json/nodes/{node}/qemu/{vmid}", hasBody = true)
     suspend fun deleteVM(
         @Path("node") node: String,
-        @Path("vmid") vmid: Int
-    ): ApiResponse<String>
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @PUT("api2/json/nodes/{node}/qemu/{vmid}/config")
+    suspend fun updateVMConfig(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String>
+    ): PveNullResponse
 
     @GET("api2/json/nodes/{node}/qemu/{vmid}/rrd")
     suspend fun getVMRRD(
@@ -79,23 +97,36 @@ interface ProxmoxApiService {
     ): ApiResponse<Container>
 
     @POST("api2/json/nodes/{node}/lxc")
+    @FormUrlEncoded
     suspend fun createContainer(
         @Path("node") node: String,
-        @Body request: ContainerCreateRequest
-    ): ApiResponse<Map<String, String>>
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
 
+    @FormUrlEncoded
     @POST("api2/json/nodes/{node}/lxc/{vmid}/status/{action}")
     suspend fun performContainerAction(
         @Path("node") node: String,
         @Path("vmid") vmid: Int,
-        @Path("action") action: String
-    ): ApiResponse<String>
+        @Path("action") action: String,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
 
-    @DELETE("api2/json/nodes/{node}/lxc/{vmid}")
+    @FormUrlEncoded
+    @HTTP(method = "DELETE", path = "api2/json/nodes/{node}/lxc/{vmid}", hasBody = true)
     suspend fun deleteContainer(
         @Path("node") node: String,
-        @Path("vmid") vmid: Int
-    ): ApiResponse<String>
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @PUT("api2/json/nodes/{node}/lxc/{vmid}/config")
+    suspend fun updateContainerConfig(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String>
+    ): PveNullResponse
 
     @GET("api2/json/nodes/{node}/lxc/{vmid}/rrd")
     suspend fun getContainerRRD(
@@ -182,29 +213,29 @@ interface ProxmoxApiService {
     suspend fun deleteTask(
         @Path("node") node: String,
         @Path("upid") upid: String
-    ): ApiResponse<Map<String, String>>
+    ): PveNullResponse
 
-    // Backups
-    @POST("api2/json/nodes/{node}/qemu/{vmid}/backup")
+    // Backups and restore
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/vzdump")
     suspend fun createBackup(
         @Path("node") node: String,
-        @Path("vmid") vmid: Int,
-        @Body request: BackupCreateRequest
-    ): ApiResponse<Map<String, String>>
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
 
     @DELETE("api2/json/nodes/{node}/storage/{storage}/content/{volume}")
     suspend fun deleteBackup(
         @Path("node") node: String,
         @Path("storage") storage: String,
         @Path("volume") volume: String
-    ): ApiResponse<Map<String, String>>
+    ): PveOptionalTaskResponse
 
     // Cluster
     @GET("api2/json/cluster/status")
     suspend fun getClusterStatus(): ApiResponse<List<ClusterStatusEntry>>
 
     @GET("api2/json/cluster/resources")
-    suspend fun getClusterResources(): ApiResponse<List<Map<String, Any>>>
+    suspend fun getClusterResources(): ApiResponse<List<ClusterResourceDto>>
 
     // System
     @GET("api2/json/nodes/{node}/system/version")
@@ -241,19 +272,89 @@ interface ProxmoxApiService {
         @Path("vmid") vmid: Int
     ): ApiResponse<List<VmSnapshot>>
 
+    @FormUrlEncoded
     @POST("api2/json/nodes/{node}/qemu/{vmid}/snapshot")
     suspend fun createVMSnapshot(
         @Path("node") node: String,
         @Path("vmid") vmid: Int,
-        @Query("snapname") snapname: String
-    ): ApiResponse<Map<String, String>>
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
 
-    @DELETE("api2/json/nodes/{node}/qemu/{vmid}/snapshot/{snapname}")
+    @FormUrlEncoded
+    @HTTP(method = "DELETE", path = "api2/json/nodes/{node}/qemu/{vmid}/snapshot/{snapname}", hasBody = true)
     suspend fun deleteVMSnapshot(
         @Path("node") node: String,
         @Path("vmid") vmid: Int,
-        @Path("snapname") snapname: String
-    ): ApiResponse<Map<String, String>>
+        @Path("snapname") snapname: String,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/qemu/{vmid}/rollback")
+    suspend fun rollbackVMSnapshot(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @PUT("api2/json/nodes/{node}/qemu/{vmid}/snapshot/{snapname}/config")
+    suspend fun updateVMSnapshotConfig(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @Path("snapname") snapname: String,
+        @FieldMap fields: Map<String, String>
+    ): PveNullResponse
+
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/lxc/{vmid}/snapshot")
+    suspend fun createLXCSnapshot(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @HTTP(method = "DELETE", path = "api2/json/nodes/{node}/lxc/{vmid}/snapshot/{snapname}", hasBody = true)
+    suspend fun deleteLXCSnapshot(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @Path("snapname") snapname: String,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/lxc/{vmid}/rollback")
+    suspend fun rollbackLXCSnapshot(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String> = emptyMap()
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @PUT("api2/json/nodes/{node}/lxc/{vmid}/snapshot/{snapname}/config")
+    suspend fun updateLXCSnapshotConfig(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @Path("snapname") snapname: String,
+        @FieldMap fields: Map<String, String>
+    ): PveNullResponse
+
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/qemu/{vmid}/migrate")
+    suspend fun migrateVM(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
+
+    @FormUrlEncoded
+    @POST("api2/json/nodes/{node}/lxc/{vmid}/migrate")
+    suspend fun migrateContainer(
+        @Path("node") node: String,
+        @Path("vmid") vmid: Int,
+        @FieldMap fields: Map<String, String>
+    ): PveTaskResponse
 
     // Console
     @GET("api2/json/nodes/{node}/qemu/{vmid}/vncwebsocket")

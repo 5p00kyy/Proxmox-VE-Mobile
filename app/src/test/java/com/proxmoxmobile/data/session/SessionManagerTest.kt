@@ -4,6 +4,7 @@ import com.proxmoxmobile.data.api.ProxmoxApiService
 import com.proxmoxmobile.data.api.ProxmoxApiServiceFactory
 import com.proxmoxmobile.data.api.ProxmoxAuthenticationService
 import com.proxmoxmobile.data.api.ProxmoxAuth
+import com.proxmoxmobile.data.api.LoginOutcome
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.LoginData
 import com.proxmoxmobile.data.model.LoginResponse
@@ -292,12 +293,18 @@ class SessionManagerTest {
         val releaseFirstAuthentication = CompletableDeferred<Unit>()
         val authenticationCalls = AtomicInteger(0)
         val authenticationService = object : ProxmoxAuthenticationService {
-            override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse> {
+            override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
                 if (authenticationCalls.incrementAndGet() == 1) {
                     firstAuthenticationStarted.complete(Unit)
                     releaseFirstAuthentication.await()
                 }
-                return Result.success(loginResponse(serverConfig.username))
+                return Result.success(
+                    LoginOutcome.TicketIssued(
+                        ticket = "ticket-${serverConfig.username}",
+                        csrfToken = "csrf-${serverConfig.username}",
+                        username = "${serverConfig.username}@pam"
+                    )
+                )
             }
 
             override fun toUserFacingException(e: Exception): Exception = e
@@ -330,7 +337,7 @@ class SessionManagerTest {
                 val manager = SessionManager(
                     apiFactory = FakeApiServiceFactory(),
                     authenticationService = object : ProxmoxAuthenticationService {
-                        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse> {
+                        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
                             throw CancellationException("cancelled")
                         }
 
@@ -341,6 +348,102 @@ class SessionManagerTest {
                 manager.authenticate(serverConfig(password = "secret"))
             }
         }
+    }
+
+    @Test
+    fun authenticateOutcome_exposesTfaChallengeAndCompletesWithoutStoredPassword() = runBlocking {
+        val authenticationService = TfaAuthenticationService()
+        val manager = SessionManager(
+            apiFactory = FakeApiServiceFactory(),
+            authenticationService = authenticationService
+        )
+
+        val outcome = manager.authenticateOutcome(serverConfig(password = "secret"))
+
+        assertTrue(outcome.isSuccess)
+        assertEquals(
+            SessionAuthenticationOutcome.TfaRequired("tester@pam"),
+            outcome.getOrThrow()
+        )
+        assertNull(manager.currentSession())
+
+        val session = (manager.completeTfa("totp:123456").getOrThrow()
+            as SessionAuthenticationOutcome.Authenticated).session
+
+        assertEquals("ticket-after-tfa", session.authToken)
+        assertEquals("challenge-ticket", authenticationService.completedChallenge)
+        assertEquals("totp:123456", authenticationService.completedResponse)
+        assertEquals("secret", authenticationService.tfaServerConfig?.password)
+    }
+
+    @Test
+    fun renewTicket_usesCurrentTicketAndReplacesSessionClient() = runBlocking {
+        val authenticationService = RenewingAuthenticationService()
+        val factory = FakeApiServiceFactory()
+        val manager = SessionManager(factory, authenticationService)
+        manager.authenticate(serverConfig(password = "stored-password")).getOrThrow()
+        val oldApiService = manager.createApiService()
+
+        val renewed = manager.renewTicket().getOrThrow()
+
+        assertEquals("renewed-ticket", renewed.authToken)
+        assertNull(authenticationService.renewServerConfig?.password)
+        assertEquals("tester@pam", authenticationService.renewUsername)
+        assertEquals("ticket-tester", authenticationService.currentTicket)
+        assertTrue(oldApiService !== manager.createApiService())
+    }
+
+    @Test
+    fun renewTicket_concurrentCallersShareOneRequest() = runBlocking {
+        val authenticationService = RenewingAuthenticationService(blockRenewal = true)
+        val manager = SessionManager(FakeApiServiceFactory(), authenticationService)
+        manager.authenticate(serverConfig(password = "secret")).getOrThrow()
+
+        val first = async(Dispatchers.Default) { manager.renewTicket() }
+        authenticationService.renewalStarted.await()
+        val second = async(Dispatchers.Default) { manager.renewTicket() }
+
+        authenticationService.releaseRenewal.complete(Unit)
+        val results = awaitAll(first, second)
+
+        assertEquals(1, authenticationService.renewCalls)
+        assertTrue(results.all { it.isSuccess })
+        assertEquals("renewed-ticket", manager.currentSession()?.authToken)
+    }
+
+    @Test
+    fun renewTicket_olderCompletionCannotReplaceNewerSession() = runBlocking {
+        val authenticationService = RenewingAuthenticationService(blockRenewal = true)
+        val manager = SessionManager(FakeApiServiceFactory(), authenticationService)
+        manager.authenticate(serverConfig(password = "first-secret")).getOrThrow()
+
+        val oldRenewal = async(Dispatchers.Default) { manager.renewTicket() }
+        authenticationService.renewalStarted.await()
+        val newSession = manager.authenticate(
+            serverConfig(password = "second-secret", username = "second")
+        ).getOrThrow()
+        authenticationService.releaseRenewal.complete(Unit)
+
+        val oldResult = oldRenewal.await()
+
+        assertTrue(oldResult.isFailure)
+        assertSame(newSession, manager.currentSession())
+        assertEquals("second@pam", manager.currentSession()?.username)
+    }
+
+    @Test
+    fun renewTicket_failureExpiresTheCurrentTicketSession() = runBlocking {
+        val authenticationService = RenewingAuthenticationService(
+            renewalFailure = IllegalStateException("Ticket expired")
+        )
+        val manager = SessionManager(FakeApiServiceFactory(), authenticationService)
+        manager.authenticate(serverConfig(password = "secret")).getOrThrow()
+
+        val result = manager.renewTicket()
+
+        assertTrue(result.isFailure)
+        assertNull(manager.currentSession())
+        assertEquals(SessionState.Expired, manager.sessionState.value)
     }
 
     private class FakeApiServiceFactory(
@@ -372,10 +475,10 @@ class SessionManagerTest {
                             username = "${serverConfig.username}@${serverConfig.realm}"
                         )
                     )
-                    "getVersion" -> {
+                    "getAccessPermissions" -> {
                         versionChecks += 1
                         versionException?.let { throw it }
-                        ApiResponse(mapOf("version" to "8.2.0"))
+                        ApiResponse(mapOf("/" to mapOf("Sys.Audit" to true)))
                     }
                     "toString" -> "FakeProxmoxApiService"
                     "hashCode" -> System.identityHashCode(this)
@@ -386,18 +489,16 @@ class SessionManagerTest {
     }
 
     private class FakeAuthenticationService : ProxmoxAuthenticationService {
-        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse> {
+        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
             require(serverConfig.host.isNotBlank()) { "Host cannot be empty" }
             require(serverConfig.username.isNotBlank()) { "Username cannot be empty" }
             require(!serverConfig.password.isNullOrBlank()) { "Password cannot be empty" }
 
             return Result.success(
-                LoginResponse(
-                    LoginData(
-                        ticket = "ticket-value",
-                        csrfToken = "csrf-value",
-                        username = "${serverConfig.username}@${serverConfig.realm}"
-                    )
+                LoginOutcome.TicketIssued(
+                    ticket = "ticket-value",
+                    csrfToken = "csrf-value",
+                    username = "${serverConfig.username}@${serverConfig.realm}"
                 )
             )
         }
@@ -407,14 +508,100 @@ class SessionManagerTest {
         }
     }
 
+    private class TfaAuthenticationService : ProxmoxAuthenticationService {
+        var tfaServerConfig: ServerConfig? = null
+        var completedChallenge: String? = null
+        var completedResponse: String? = null
+
+        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
+            return Result.success(
+                LoginOutcome.TfaRequired(
+                    challenge = "challenge-ticket",
+                    username = "tester@pam"
+                )
+            )
+        }
+
+        override suspend fun completeTfa(
+            serverConfig: ServerConfig,
+            challenge: String,
+            response: String
+        ): Result<LoginOutcome> {
+            tfaServerConfig = serverConfig
+            completedChallenge = challenge
+            completedResponse = response
+            return Result.success(
+                LoginOutcome.TicketIssued(
+                    ticket = "ticket-after-tfa",
+                    csrfToken = "csrf-after-tfa",
+                    username = "tester@pam"
+                )
+            )
+        }
+
+        override fun toUserFacingException(e: Exception): Exception = e
+    }
+
+    private class RenewingAuthenticationService(
+        private val blockRenewal: Boolean = false,
+        private val renewalFailure: Exception? = null
+    ) : ProxmoxAuthenticationService {
+        val renewalStarted = CompletableDeferred<Unit>()
+        val releaseRenewal = CompletableDeferred<Unit>()
+        var renewCalls = 0
+            private set
+        var renewServerConfig: ServerConfig? = null
+            private set
+        var renewUsername: String? = null
+            private set
+        var currentTicket: String? = null
+            private set
+
+        override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
+            return Result.success(
+                LoginOutcome.TicketIssued(
+                    ticket = "ticket-${serverConfig.username}",
+                    csrfToken = "csrf-${serverConfig.username}",
+                    username = "${serverConfig.username}@${serverConfig.realm}"
+                )
+            )
+        }
+
+        override suspend fun renewTicket(
+            serverConfig: ServerConfig,
+            username: String,
+            currentTicket: String
+        ): Result<LoginOutcome> {
+            renewCalls += 1
+            renewServerConfig = serverConfig
+            renewUsername = username
+            this.currentTicket = currentTicket
+            renewalStarted.complete(Unit)
+            if (blockRenewal) {
+                releaseRenewal.await()
+            }
+            renewalFailure?.let { return Result.failure(it) }
+            return Result.success(
+                LoginOutcome.TicketIssued(
+                    ticket = "renewed-ticket",
+                    csrfToken = "renewed-csrf",
+                    username = username
+                )
+            )
+        }
+
+        override fun toUserFacingException(e: Exception): Exception = e
+    }
+
     private fun serverConfig(
         host: String = "example.test",
         password: String? = "secret",
-        apiToken: String? = null
+        apiToken: String? = null,
+        username: String = "tester"
     ): ServerConfig {
         return ServerConfig(
             host = host,
-            username = "tester",
+            username = username,
             password = password,
             apiToken = apiToken,
             realm = "pam",
@@ -423,13 +610,4 @@ class SessionManagerTest {
         )
     }
 
-    private fun loginResponse(username: String): LoginResponse {
-        return LoginResponse(
-            LoginData(
-                ticket = "ticket-$username",
-                csrfToken = "csrf-$username",
-                username = "$username@pam"
-            )
-        )
-    }
 }

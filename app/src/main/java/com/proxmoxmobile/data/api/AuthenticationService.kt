@@ -6,6 +6,7 @@ import com.proxmoxmobile.data.model.LoginRequest
 import com.proxmoxmobile.data.model.LoginResponse
 import com.proxmoxmobile.data.model.ServerConfig
 import com.proxmoxmobile.data.model.normalizedForConnection
+import com.proxmoxmobile.data.model.toFormFields
 import com.proxmoxmobile.data.security.ServerCertificateProbe
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -13,8 +14,38 @@ import java.net.UnknownServiceException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.CancellationException
 
+sealed interface LoginOutcome {
+    data class TicketIssued(
+        val ticket: String,
+        val csrfToken: String?,
+        val username: String
+    ) : LoginOutcome
+
+    data class TfaRequired(
+        val challenge: String,
+        val username: String
+    ) : LoginOutcome
+}
+
 interface ProxmoxAuthenticationService {
-    suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse>
+    suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome>
+
+    suspend fun completeTfa(
+        serverConfig: ServerConfig,
+        challenge: String,
+        response: String
+    ): Result<LoginOutcome> = Result.failure(
+        UnsupportedOperationException("TFA completion is not supported by this authentication service")
+    )
+
+    suspend fun renewTicket(
+        serverConfig: ServerConfig,
+        username: String,
+        currentTicket: String
+    ): Result<LoginOutcome> = Result.failure(
+        UnsupportedOperationException("Ticket renewal is not supported by this authentication service")
+    )
+
     fun toUserFacingException(e: Exception): Exception
 }
 
@@ -32,7 +63,57 @@ class AuthenticationService(
         return apiFactory.createApiService(serverConfig, ProxmoxAuth.None)
     }
     
-    override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginResponse> {
+    override suspend fun authenticate(serverConfig: ServerConfig): Result<LoginOutcome> {
+        return executeLogin(serverConfig) { normalizedServerConfig ->
+            validatePasswordConfig(normalizedServerConfig)
+            LoginRequest(
+                username = normalizedServerConfig.username,
+                password = normalizedServerConfig.password.orEmpty(),
+                realm = normalizedServerConfig.realm
+            )
+        }
+    }
+
+    override suspend fun completeTfa(
+        serverConfig: ServerConfig,
+        challenge: String,
+        response: String
+    ): Result<LoginOutcome> {
+        return executeLogin(serverConfig) { normalizedServerConfig ->
+            validatePasswordConfig(normalizedServerConfig)
+            require(challenge.isNotBlank()) { "TFA challenge cannot be empty" }
+            require(response.isNotBlank()) { "TFA response cannot be empty" }
+            LoginRequest(
+                username = normalizedServerConfig.username,
+                password = normalizedServerConfig.password.orEmpty(),
+                realm = normalizedServerConfig.realm,
+                otp = response,
+                tfaChallenge = challenge
+            )
+        }
+    }
+
+    override suspend fun renewTicket(
+        serverConfig: ServerConfig,
+        username: String,
+        currentTicket: String
+    ): Result<LoginOutcome> {
+        return executeLogin(serverConfig) { normalizedServerConfig ->
+            validateConnectionConfig(normalizedServerConfig)
+            require(username.isNotBlank()) { "Username cannot be empty" }
+            require(currentTicket.isNotBlank()) { "Current authentication ticket cannot be empty" }
+            LoginRequest(
+                username = username,
+                password = currentTicket,
+                realm = if (username.contains('@')) null else normalizedServerConfig.realm
+            )
+        }
+    }
+
+    private suspend fun executeLogin(
+        serverConfig: ServerConfig,
+        requestFactory: (ServerConfig) -> LoginRequest
+    ): Result<LoginOutcome> {
         val normalizedServerConfig = try {
             serverConfig.normalizedForConnection()
         } catch (e: CancellationException) {
@@ -43,33 +124,19 @@ class AuthenticationService(
 
         return try {
             debugLog("Starting authentication request")
-            
-            validatePasswordConfig(normalizedServerConfig)
-            
-            debugLog("Creating API service and attempting login")
-            
             val apiService = createApiService(normalizedServerConfig)
-            val loginRequest = LoginRequest(
-                username = normalizedServerConfig.username,
-                password = normalizedServerConfig.password.orEmpty(),
-                realm = normalizedServerConfig.realm
-            )
-            
-            debugLog("Sending login request")
-            val response = apiService.login(loginRequest)
-            
-            if (response.data.ticket.isBlank()) {
-                throw IllegalStateException("Received empty authentication ticket")
-            }
-            
-            debugLog("Login successful")
-            
-            Result.success(response)
+            val loginRequest = requestFactory(normalizedServerConfig)
+
+            debugLog("Sending authentication request")
+            val outcome = apiService.login(loginRequest.toFormFields()).toLoginOutcome()
+
+            debugLog("Authentication request completed")
+            Result.success(outcome)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                Log.e(TAG, "Authentication failed with exception", e)
+                runCatching { Log.e(TAG, "Authentication failed with exception", e) }
             }
             val fallback = toUserFacingException(e)
             Result.failure(
@@ -107,14 +174,44 @@ class AuthenticationService(
     }
 
     private fun validatePasswordConfig(serverConfig: ServerConfig) {
+        validateConnectionConfig(serverConfig)
+        require(!serverConfig.password.isNullOrBlank()) { "Password cannot be empty" }
+    }
+
+    private fun validateConnectionConfig(serverConfig: ServerConfig) {
         require(serverConfig.host.isNotBlank()) { "Host cannot be empty" }
         require(serverConfig.username.isNotBlank()) { "Username cannot be empty" }
-        require(!serverConfig.password.isNullOrBlank()) { "Password cannot be empty" }
+    }
+
+    private fun LoginResponse.toLoginOutcome(): LoginOutcome {
+        val data = data
+        val ticket = data.ticket?.takeIf { it.isNotBlank() }
+        val challenge = data.tfaChallenge?.takeIf { it.isNotBlank() } ?: ticket
+        val hasTfaMarker = data.tfaRequired ||
+            !data.tfaChallenge.isNullOrBlank() ||
+            ticket?.startsWith("PVE:tfa!") == true
+
+        if (hasTfaMarker) {
+            return LoginOutcome.TfaRequired(
+                challenge = requireNotNull(challenge) {
+                    "TFA response did not contain a challenge"
+                },
+                username = data.username
+            )
+        }
+
+        return LoginOutcome.TicketIssued(
+            ticket = requireNotNull(ticket) {
+                "Authentication response did not contain a ticket"
+            },
+            csrfToken = data.csrfToken,
+            username = data.username
+        )
     }
 
     private fun debugLog(message: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, message)
+            runCatching { Log.d(TAG, message) }
         }
     }
 }

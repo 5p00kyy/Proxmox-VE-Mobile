@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "node": "pve9-node",
+      "status": "online",
+      "cpu": 0.0625,
+      "level": "",
+      "maxcpu": 8,
+      "maxmem": 17179869184,
+      "mem": 2147483648,
+      "ssl_fingerprint": "10:21:32:43:54:65:76:87:98:A9:BA:CB:DC:ED:FE:0F:10:21:32:43:54:65:76:87:98:A9:BA:CB:DC:ED:FE:0F",
+      "uptime": 172800
+    }
+  ]
+}

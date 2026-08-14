@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "vmid": 200,
+      "name": "api",
+      "status": "stopped",
+      "cpu": 0.0,
+      "maxcpu": 4,
+      "mem": 0,
+      "maxmem": 4294967296,
+      "uptime": 0,
+      "template": false,
+      "cpus": 4,
+      "disk": 21474836480,
+      "diskread": 0,
+      "diskwrite": 0,
+      "netin": 0,
+      "netout": 0,
+      "qmpstatus": "stopped",
+      "running_machine": null,
+      "running_qemu": null,
+      "tags": null
+    }
+  ]
+}
