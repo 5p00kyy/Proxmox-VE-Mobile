@@ -7,6 +7,7 @@ import com.proxmoxmobile.data.security.ServerCertificateInfo
 import com.proxmoxmobile.data.security.UntrustedServerCertificateException
 import com.proxmoxmobile.data.session.AuthSessionService
 import com.proxmoxmobile.data.session.AuthenticatedSession
+import com.proxmoxmobile.data.session.SessionAuthenticationOutcome
 import com.proxmoxmobile.data.session.SessionState
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CancellationException
@@ -116,6 +117,45 @@ class AuthSessionControllerTest {
         assertNull(controller.authToken.value)
         assertNull(controller.csrfToken.value)
         assertNull(controller.errorMessage.value)
+        assertEquals(AuthPresentationState.Login, controller.presentationState.value)
+    }
+
+    @Test
+    fun authenticate_tfaChallengeKeepsSecretsInTheSessionLayerAndCompletes() = runBlocking {
+        val session = ticketSession(serverConfig(password = "secret"))
+        val service = FakeAuthSessionService(
+            authOutcome = Result.success(SessionAuthenticationOutcome.TfaRequired("tester@pam")),
+            completeTfaOutcome = Result.success(SessionAuthenticationOutcome.Authenticated(session))
+        )
+        val controller = AuthSessionController(service)
+
+        assertFalse(controller.authenticate(serverConfig(password = "secret")))
+        assertEquals(
+            AuthPresentationState.TfaChallenge(username = "tester@pam"),
+            controller.presentationState.value
+        )
+        assertTrue(controller.completeTfa(" 123456 "))
+        assertEquals("123456", service.tfaResponse)
+        assertTrue(controller.isAuthenticated.value)
+        controller.close()
+    }
+
+    @Test
+    fun tfaChallenge_rejectsBlankOtpAndCanBeCancelled() = runBlocking {
+        val service = FakeAuthSessionService(
+            authOutcome = Result.success(SessionAuthenticationOutcome.TfaRequired("tester@pam"))
+        )
+        val controller = AuthSessionController(service)
+        controller.authenticate(serverConfig(password = "secret"))
+
+        assertFalse(controller.completeTfa("  "))
+        assertTrue(controller.presentationState.value is AuthPresentationState.TfaChallenge)
+
+        controller.cancelTfaChallenge()
+
+        assertEquals(AuthPresentationState.Login, controller.presentationState.value)
+        assertEquals(1, service.logoutCalls)
+        controller.close()
     }
 
     @Test
@@ -137,6 +177,7 @@ class AuthSessionControllerTest {
         assertFalse(controller.isAuthenticated.value)
         assertNull(controller.currentServer.value)
         assertEquals("Session expired - please login again", controller.errorMessage.value)
+        assertEquals(AuthPresentationState.SessionExpired, controller.presentationState.value)
         controller.close()
     }
 
@@ -158,6 +199,9 @@ class AuthSessionControllerTest {
 
     private class FakeAuthSessionService(
         private val result: Result<AuthenticatedSession> = Result.failure(Exception("Not configured")),
+        private val authOutcome: Result<SessionAuthenticationOutcome>? = null,
+        private val completeTfaOutcome: Result<SessionAuthenticationOutcome> =
+            Result.failure(Exception("No TFA completion configured")),
         var activeSession: AuthenticatedSession? = null,
         private val authenticateException: Exception? = null
     ) : AuthSessionService {
@@ -167,6 +211,8 @@ class AuthSessionControllerTest {
             private set
         var apiServiceCalls = 0
             private set
+        var tfaResponse: String? = null
+            private set
 
         override suspend fun authenticate(serverConfig: ServerConfig): Result<AuthenticatedSession> {
             authenticateException?.let { throw it }
@@ -175,6 +221,25 @@ class AuthSessionControllerTest {
                 mutableSessionState.value = SessionState.Authenticated(it)
             }
             return result
+        }
+
+        override suspend fun authenticateOutcome(
+            serverConfig: ServerConfig
+        ): Result<SessionAuthenticationOutcome> {
+            authenticateException?.let { throw it }
+            return authOutcome ?: authenticate(serverConfig)
+                .map { SessionAuthenticationOutcome.Authenticated(it) }
+        }
+
+        override suspend fun completeTfa(response: String): Result<SessionAuthenticationOutcome> {
+            tfaResponse = response
+            completeTfaOutcome.onSuccess { outcome ->
+                if (outcome is SessionAuthenticationOutcome.Authenticated) {
+                    activeSession = outcome.session
+                    mutableSessionState.value = SessionState.Authenticated(outcome.session)
+                }
+            }
+            return completeTfaOutcome
         }
 
         override fun createApiService(): ProxmoxApiService? {

@@ -5,6 +5,7 @@ import com.proxmoxmobile.data.model.ServerConfig
 import com.proxmoxmobile.data.security.ServerCertificateInfo
 import com.proxmoxmobile.data.security.UntrustedServerCertificateException
 import com.proxmoxmobile.data.session.AuthSessionService
+import com.proxmoxmobile.data.session.SessionAuthenticationOutcome
 import com.proxmoxmobile.data.session.SessionManager
 import com.proxmoxmobile.data.session.SessionState
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+sealed interface AuthPresentationState {
+    data object Login : AuthPresentationState
+
+    data class TfaChallenge(
+        val username: String
+    ) : AuthPresentationState
+
+    data object SessionExpired : AuthPresentationState
+}
 
 class AuthSessionController(
     private val sessionManager: AuthSessionService = SessionManager()
@@ -46,6 +57,9 @@ class AuthSessionController(
     private val _sessionExpired = MutableStateFlow(false)
     val sessionExpired: StateFlow<Boolean> = _sessionExpired.asStateFlow()
 
+    private val _presentationState = MutableStateFlow<AuthPresentationState>(AuthPresentationState.Login)
+    val presentationState: StateFlow<AuthPresentationState> = _presentationState.asStateFlow()
+
     init {
         sessionScope.launch {
             sessionManager.sessionState.collectLatest { state ->
@@ -54,6 +68,7 @@ class AuthSessionController(
                         clearSessionState()
                         _currentServer.value = null
                         _sessionExpired.value = true
+                        _presentationState.value = AuthPresentationState.SessionExpired
                         _errorMessage.value = "Session expired - please login again"
                     }
                     SessionState.SignedOut -> clearSessionState()
@@ -68,17 +83,22 @@ class AuthSessionController(
         _errorMessage.value = null
         _untrustedServerCertificate.value = null
         _sessionExpired.value = false
+        _presentationState.value = AuthPresentationState.Login
 
         try {
-            val result = sessionManager.authenticate(serverConfig)
+            val result = sessionManager.authenticateOutcome(serverConfig)
             return result.fold(
-                onSuccess = { session ->
-                    _authToken.value = session.authToken
-                    _csrfToken.value = session.csrfToken
-                    _currentServer.value = session.serverConfig
-                    _isAuthenticated.value = true
-                    _errorMessage.value = "✅ Authentication successful!"
-                    true
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        is SessionAuthenticationOutcome.Authenticated -> {
+                            publishAuthenticatedSession(outcome.session)
+                            true
+                        }
+                        is SessionAuthenticationOutcome.TfaRequired -> {
+                            _presentationState.value = AuthPresentationState.TfaChallenge(outcome.username)
+                            false
+                        }
+                    }
                 },
                 onFailure = { exception ->
                     clearSessionState()
@@ -140,10 +160,48 @@ class AuthSessionController(
         _untrustedServerCertificate.value = null
     }
 
+    fun cancelTfaChallenge() {
+        sessionManager.logout()
+        _presentationState.value = AuthPresentationState.Login
+        _errorMessage.value = null
+    }
+
+    suspend fun completeTfa(otp: String): Boolean {
+        if (_presentationState.value !is AuthPresentationState.TfaChallenge) return false
+        val normalizedOtp = otp.trim()
+        if (normalizedOtp.isBlank()) return false
+
+        _isLoading.value = true
+        _errorMessage.value = null
+        return try {
+            sessionManager.completeTfa(normalizedOtp).fold(
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        is SessionAuthenticationOutcome.Authenticated -> {
+                            publishAuthenticatedSession(outcome.session)
+                            true
+                        }
+                        is SessionAuthenticationOutcome.TfaRequired -> {
+                            _presentationState.value = AuthPresentationState.TfaChallenge(outcome.username)
+                            false
+                        }
+                    }
+                },
+                onFailure = { exception ->
+                    _errorMessage.value = "❌ ${exception.message}"
+                    false
+                }
+            )
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
     fun logout() {
         clearSessionState()
         _currentServer.value = null
         _sessionExpired.value = false
+        _presentationState.value = AuthPresentationState.Login
         _errorMessage.value = null
         _untrustedServerCertificate.value = null
         sessionManager.logout()
@@ -157,5 +215,14 @@ class AuthSessionController(
         _isAuthenticated.value = false
         _authToken.value = null
         _csrfToken.value = null
+    }
+
+    private fun publishAuthenticatedSession(session: com.proxmoxmobile.data.session.AuthenticatedSession) {
+        _authToken.value = session.authToken
+        _csrfToken.value = session.csrfToken
+        _currentServer.value = session.serverConfig
+        _isAuthenticated.value = true
+        _presentationState.value = AuthPresentationState.Login
+        _errorMessage.value = "✅ Authentication successful!"
     }
 }
