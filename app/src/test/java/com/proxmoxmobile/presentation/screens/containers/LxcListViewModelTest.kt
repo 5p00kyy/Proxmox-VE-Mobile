@@ -6,13 +6,20 @@ import com.proxmoxmobile.data.lxc.LxcRepository
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Container
 import com.proxmoxmobile.data.model.LxcSnapshot
+import com.proxmoxmobile.data.model.TaskReference
+import com.proxmoxmobile.data.task.TaskTracker
+import com.proxmoxmobile.data.task.TaskTrackingStatus
+import com.proxmoxmobile.data.task.TrackedTask
 import com.proxmoxmobile.presentation.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,7 +31,8 @@ class LxcListViewModelTest {
     @Test
     fun startContainer_keepsReturnedTaskNoticeForDetailHandoff() = runTest {
         val api = FakeLxcApi(actionTaskId = "UPID:lab-node:vzstart:201")
-        val viewModel = viewModel(api)
+        val tracker = RecordingTaskTracker()
+        val viewModel = viewModel(api, taskTracker = tracker)
 
         viewModel.startContainer(container(status = "stopped"))
 
@@ -35,6 +43,7 @@ class LxcListViewModelTest {
         assertEquals(LxcPowerAction.Start, state.pendingActionNotice?.action)
         assertEquals("UPID:lab-node:vzstart:201", state.pendingActionNotice?.taskId)
         assertEquals("UPID:lab-node:vzstart:201", state.lastTaskNotice?.taskId)
+        assertEquals(listOf(TaskReference("lab-node", "UPID:lab-node:vzstart:201")), tracker.references)
     }
 
     @Test
@@ -48,7 +57,8 @@ class LxcListViewModelTest {
         cases.forEach { (action, runAction) ->
             val taskId = "UPID:lab-node:${action.apiValue}:201"
             val api = FakeLxcApi(actionTaskId = taskId)
-            val viewModel = viewModel(api)
+            val tracker = RecordingTaskTracker()
+            val viewModel = viewModel(api, taskTracker = tracker)
 
             runAction(viewModel, container(status = "running"))
 
@@ -59,11 +69,16 @@ class LxcListViewModelTest {
             assertEquals("pending action ${action.apiValue}", action, state.pendingActionNotice?.action)
             assertEquals("pending task ${action.apiValue}", taskId, state.pendingActionNotice?.taskId)
             assertEquals("last task ${action.apiValue}", taskId, state.lastTaskNotice?.taskId)
+            assertEquals(
+                "tracked task ${action.apiValue}",
+                listOf(TaskReference("lab-node", taskId)),
+                tracker.references
+            )
         }
     }
 
     @Test
-    fun actionWithBlankTaskId_keepsPendingNoticeWithoutLastTaskHandoff() = runTest {
+    fun actionWithBlankTaskId_reportsUnknownOutcomeWithoutTaskHandoff() = runTest {
         val api = FakeLxcApi(actionTaskId = "")
         val viewModel = viewModel(api)
 
@@ -72,6 +87,7 @@ class LxcListViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(listOf("start"), api.actionRequests)
         assertEquals(LxcPowerAction.Start, state.pendingActionNotice?.action)
+        assertTrue(state.errorMessage?.contains("no task ID") == true)
         assertNull(state.pendingActionNotice?.taskId)
         assertNull(state.lastTaskNotice)
     }
@@ -158,7 +174,8 @@ class LxcListViewModelTest {
     @Test
     fun deleteStoppedContainer_usesDeleteEndpointAndKeepsTaskNotice() = runTest {
         val api = FakeLxcApi(deleteTaskId = "UPID:lab-node:vzdestroy:201")
-        val viewModel = viewModel(api)
+        val tracker = RecordingTaskTracker()
+        val viewModel = viewModel(api, taskTracker = tracker)
 
         viewModel.deleteContainer(container(status = "stopped"))
 
@@ -167,19 +184,37 @@ class LxcListViewModelTest {
         assertEquals(emptyList<String>(), api.actionRequests)
         assertEquals(LxcPowerAction.Delete, state.pendingActionNotice?.action)
         assertEquals("UPID:lab-node:vzdestroy:201", state.lastTaskNotice?.taskId)
+        assertEquals(listOf(TaskReference("lab-node", "UPID:lab-node:vzdestroy:201")), tracker.references)
     }
 
     private fun viewModel(
         api: FakeLxcApi,
         invalidNodeMessage: String = "Invalid node",
-        deleteRequiresStoppedMessage: String = "Stop the container before deletion"
+        deleteRequiresStoppedMessage: String = "Stop the container before deletion",
+        taskTracker: TaskTracker? = null
     ): LxcListViewModel {
         return LxcListViewModel(
             nodeName = "lab-node",
             repository = LxcRepository(api),
             invalidNodeMessage = invalidNodeMessage,
-            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage
+            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage,
+            taskTracker = taskTracker
         )
+    }
+
+    private class RecordingTaskTracker : TaskTracker {
+        private val _tasks = MutableStateFlow<List<TrackedTask>>(emptyList())
+        val references = mutableListOf<TaskReference>()
+        override val tasks: StateFlow<List<TrackedTask>> = _tasks
+
+        override fun register(reference: TaskReference, operation: String, submittedAtMillis: Long?): TrackedTask {
+            references += reference
+            return TrackedTask(reference, operation, submittedAtMillis ?: 0L, TaskTrackingStatus.Submitted)
+        }
+
+        override fun startForegroundPolling() = Unit
+        override fun stopForegroundPolling() = Unit
+        override fun clearForSessionChange() = Unit
     }
 
     private class FakeLxcApi(

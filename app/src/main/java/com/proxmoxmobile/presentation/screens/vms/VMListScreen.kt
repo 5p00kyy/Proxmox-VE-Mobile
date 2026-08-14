@@ -75,7 +75,7 @@ fun VMListScreen(
     val vmRepository = repositoryOverride ?: defaultVmRepository
     val vmListViewModel: VmListViewModel = composeViewModel(
         key = "vm-list-${nodeName.orEmpty()}",
-        factory = remember(nodeName, vmRepository, deleteRequiresStoppedMessage) {
+        factory = remember(nodeName, vmRepository, deleteRequiresStoppedMessage, viewModel.taskTracker) {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -83,7 +83,8 @@ fun VMListScreen(
                         return VmListViewModel(
                             nodeName = nodeName,
                             repository = vmRepository,
-                            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage
+                            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage,
+                            taskTracker = viewModel.taskTracker
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

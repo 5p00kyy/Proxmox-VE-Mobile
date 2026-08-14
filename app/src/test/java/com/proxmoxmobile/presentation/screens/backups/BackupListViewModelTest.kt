@@ -108,7 +108,8 @@ class BackupListViewModelTest {
     @Test
     fun lxcRestoreUsesRootdirStorageAndDoesNotEnableForce() = runTest {
         val api = FakeBackupApi()
-        val viewModel = viewModel(api)
+        val tracker = RecordingTaskTracker()
+        val viewModel = viewModel(api, taskTracker = tracker)
         viewModel.loadBackups()
         advanceUntilIdle()
         val entry = BackupEntry(
@@ -137,6 +138,7 @@ class BackupListViewModelTest {
             ),
             api.lxcRestoreRequests.single()
         )
+        assertEquals(listOf(TaskReference("pve", "UPID:pve:vzrestore:201")), tracker.references)
     }
 
     @Test

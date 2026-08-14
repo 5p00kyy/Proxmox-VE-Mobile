@@ -96,7 +96,7 @@ fun ContainerListScreen(
     val lxcRepository = repositoryOverride ?: defaultLxcRepository
     val lxcListViewModel: LxcListViewModel = composeViewModel(
         key = "lxc-list-${nodeName.orEmpty()}",
-        factory = remember(nodeName, lxcRepository, invalidNodeMsg, deleteRequiresStoppedMessage) {
+        factory = remember(nodeName, lxcRepository, invalidNodeMsg, deleteRequiresStoppedMessage, viewModel.taskTracker) {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -105,7 +105,8 @@ fun ContainerListScreen(
                             nodeName = nodeName,
                             repository = lxcRepository,
                             invalidNodeMessage = invalidNodeMsg,
-                            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage
+                            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage,
+                            taskTracker = viewModel.taskTracker
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

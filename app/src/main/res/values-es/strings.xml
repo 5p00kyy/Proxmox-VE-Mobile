@@ -546,6 +546,7 @@
     <string name="backup_action_submitted">%1$s enviado. Tarea: %2$s</string>
     <string name="backup_task_not_returned">no se devolvió ID de tarea</string>
     <string name="backup_action_failed">Error en la acción de copia: %1$s</string>
+    <string name="backup_view_task">Ver tarea</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">La autenticación falló; vuelve a iniciar sesión</string>

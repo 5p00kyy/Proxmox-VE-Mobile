@@ -546,6 +546,7 @@
     <string name="backup_action_submitted">%1$s übermittelt. Aufgabe: %2$s</string>
     <string name="backup_task_not_returned">keine Aufgaben-ID zurückgegeben</string>
     <string name="backup_action_failed">Backup-Aktion fehlgeschlagen: %1$s</string>
+    <string name="backup_view_task">Aufgabe anzeigen</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">Authentifizierung fehlgeschlagen - bitte erneut anmelden</string>

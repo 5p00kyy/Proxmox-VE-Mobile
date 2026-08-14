@@ -6,6 +6,8 @@ import com.proxmoxmobile.data.lxc.LxcPowerAction
 import com.proxmoxmobile.data.lxc.LxcRepository
 import com.proxmoxmobile.data.lxc.LxcResult
 import com.proxmoxmobile.data.model.Container
+import com.proxmoxmobile.data.model.TaskReference
+import com.proxmoxmobile.data.task.TaskTracker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +19,7 @@ class LxcListViewModel(
     private val repository: LxcRepository,
     private val invalidNodeMessage: String,
     private val deleteRequiresStoppedMessage: String,
+    private val taskTracker: TaskTracker? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LxcListUiState(nodeName = nodeName))
@@ -143,6 +146,12 @@ class LxcListViewModel(
 
             when (result) {
                 is LxcResult.Success -> {
+                    result.data.taskId?.let { taskId ->
+                        taskTracker?.register(
+                            reference = TaskReference(node, taskId),
+                            operation = "lxc-${action.apiValue}"
+                        )
+                    }
                     _uiState.update {
                         val notice = LxcActionNotice(
                             vmid = container.vmid,

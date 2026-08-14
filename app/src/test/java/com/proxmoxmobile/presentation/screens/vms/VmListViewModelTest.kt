@@ -3,6 +3,10 @@ package com.proxmoxmobile.presentation.screens.vms
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.VirtualMachine
 import com.proxmoxmobile.data.model.VmSnapshot
+import com.proxmoxmobile.data.model.TaskReference
+import com.proxmoxmobile.data.task.TaskTracker
+import com.proxmoxmobile.data.task.TaskTrackingStatus
+import com.proxmoxmobile.data.task.TrackedTask
 import com.proxmoxmobile.data.vm.VmApi
 import com.proxmoxmobile.data.vm.VmPowerAction
 import com.proxmoxmobile.data.vm.VmRepository
@@ -11,8 +15,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,7 +31,8 @@ class VmListViewModelTest {
     @Test
     fun startVirtualMachine_keepsReturnedTaskNoticeForDetailHandoff() = runTest {
         val api = FakeVmApi(actionTaskId = "UPID:lab-node:qmstart:101")
-        val viewModel = viewModel(api)
+        val tracker = RecordingTaskTracker()
+        val viewModel = viewModel(api, taskTracker = tracker)
 
         viewModel.startVirtualMachine(vm(status = "stopped"))
 
@@ -35,6 +43,7 @@ class VmListViewModelTest {
         assertEquals(VmPowerAction.Start, state.pendingActionNotice?.action)
         assertEquals("UPID:lab-node:qmstart:101", state.pendingActionNotice?.taskId)
         assertEquals("UPID:lab-node:qmstart:101", state.lastTaskNotice?.taskId)
+        assertEquals(listOf(TaskReference("lab-node", "UPID:lab-node:qmstart:101")), tracker.references)
     }
 
     @Test
@@ -48,7 +57,8 @@ class VmListViewModelTest {
         cases.forEach { (action, runAction) ->
             val taskId = "UPID:lab-node:${action.apiValue}:101"
             val api = FakeVmApi(actionTaskId = taskId)
-            val viewModel = viewModel(api)
+            val tracker = RecordingTaskTracker()
+            val viewModel = viewModel(api, taskTracker = tracker)
 
             runAction(viewModel, vm(status = "running"))
 
@@ -59,11 +69,16 @@ class VmListViewModelTest {
             assertEquals("pending action ${action.apiValue}", action, state.pendingActionNotice?.action)
             assertEquals("pending task ${action.apiValue}", taskId, state.pendingActionNotice?.taskId)
             assertEquals("last task ${action.apiValue}", taskId, state.lastTaskNotice?.taskId)
+            assertEquals(
+                "tracked task ${action.apiValue}",
+                listOf(TaskReference("lab-node", taskId)),
+                tracker.references
+            )
         }
     }
 
     @Test
-    fun actionWithBlankTaskId_keepsPendingNoticeWithoutLastTaskHandoff() = runTest {
+    fun actionWithBlankTaskId_reportsUnknownOutcomeWithoutTaskHandoff() = runTest {
         val api = FakeVmApi(actionTaskId = "")
         val viewModel = viewModel(api)
 
@@ -72,6 +87,7 @@ class VmListViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(listOf("start"), api.actionRequests)
         assertEquals(VmPowerAction.Start, state.pendingActionNotice?.action)
+        assertTrue(state.errorMessage?.contains("no task ID") == true)
         assertNull(state.pendingActionNotice?.taskId)
         assertNull(state.lastTaskNotice)
     }
@@ -158,7 +174,8 @@ class VmListViewModelTest {
     @Test
     fun deleteStoppedVirtualMachine_usesDeleteEndpointAndKeepsTaskNotice() = runTest {
         val api = FakeVmApi(deleteTaskId = "UPID:lab-node:qmdestroy:101")
-        val viewModel = viewModel(api)
+        val tracker = RecordingTaskTracker()
+        val viewModel = viewModel(api, taskTracker = tracker)
 
         viewModel.deleteVirtualMachine(vm(status = "stopped"))
 
@@ -167,17 +184,35 @@ class VmListViewModelTest {
         assertEquals(emptyList<String>(), api.actionRequests)
         assertEquals(VmPowerAction.Delete, state.pendingActionNotice?.action)
         assertEquals("UPID:lab-node:qmdestroy:101", state.lastTaskNotice?.taskId)
+        assertEquals(listOf(TaskReference("lab-node", "UPID:lab-node:qmdestroy:101")), tracker.references)
     }
 
     private fun viewModel(
         api: FakeVmApi,
-        deleteRequiresStoppedMessage: String = "Stop the VM before deletion"
+        deleteRequiresStoppedMessage: String = "Stop the VM before deletion",
+        taskTracker: TaskTracker? = null
     ): VmListViewModel {
         return VmListViewModel(
             nodeName = "lab-node",
             repository = VmRepository(api),
-            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage
+            deleteRequiresStoppedMessage = deleteRequiresStoppedMessage,
+            taskTracker = taskTracker
         )
+    }
+
+    private class RecordingTaskTracker : TaskTracker {
+        private val _tasks = MutableStateFlow<List<TrackedTask>>(emptyList())
+        val references = mutableListOf<TaskReference>()
+        override val tasks: StateFlow<List<TrackedTask>> = _tasks
+
+        override fun register(reference: TaskReference, operation: String, submittedAtMillis: Long?): TrackedTask {
+            references += reference
+            return TrackedTask(reference, operation, submittedAtMillis ?: 0L, TaskTrackingStatus.Submitted)
+        }
+
+        override fun startForegroundPolling() = Unit
+        override fun stopForegroundPolling() = Unit
+        override fun clearForSessionChange() = Unit
     }
 
     private class FakeVmApi(

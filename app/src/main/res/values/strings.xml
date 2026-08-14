@@ -546,6 +546,7 @@
     <string name="backup_action_submitted">%1$s submitted. Task: %2$s</string>
     <string name="backup_task_not_returned">no task ID returned</string>
     <string name="backup_action_failed">Backup action failed: %1$s</string>
+    <string name="backup_view_task">View task</string>
 
     <!-- ========================= TASKS ========================= -->
     <string name="task_error_auth_failed">Authentication failed - please login again</string>

@@ -32,6 +32,7 @@ import com.proxmoxmobile.data.resource.ResourceIndexRepository
 import com.proxmoxmobile.data.storage.ProxmoxStorageApi
 import com.proxmoxmobile.data.storage.StorageRepository
 import com.proxmoxmobile.presentation.viewmodel.MainViewModel
+import com.proxmoxmobile.presentation.navigation.taskDetailRouteForNotice
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +62,7 @@ fun BackupScreen(
     val restoreReviewMessage = stringResource(R.string.backup_restore_review_message)
     val deleteReviewTitle = stringResource(R.string.backup_delete_review_title)
     val deleteReviewMessage = stringResource(R.string.backup_delete_review_message)
+    val viewTaskLabel = stringResource(R.string.backup_view_task)
     val backupRepository = remember(viewModel) {
         BackupRepository(ProxmoxBackupApi { viewModel.getApiService() })
     }
@@ -382,7 +384,11 @@ fun BackupScreen(
                         )
                         BackupStorageWarning(uiState = uiState)
                         BackupRestoreAvailabilityWarning(uiState = uiState)
-                        BackupActionNoticeCard(uiState = uiState)
+                        BackupActionNoticeCard(
+                            uiState = uiState,
+                            onViewTask = { taskRoute -> navController.navigate(taskRoute) },
+                            viewTaskLabel = viewTaskLabel
+                        )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = { openCreateDialog() },
@@ -412,7 +418,11 @@ fun BackupScreen(
                         )
                         BackupStorageWarning(uiState = uiState)
                         BackupRestoreAvailabilityWarning(uiState = uiState)
-                        BackupActionNoticeCard(uiState = uiState)
+                        BackupActionNoticeCard(
+                            uiState = uiState,
+                            onViewTask = { taskRoute -> navController.navigate(taskRoute) },
+                            viewTaskLabel = viewTaskLabel
+                        )
                     }
 
                     item {
@@ -703,7 +713,11 @@ private fun BackupRestoreAvailabilityWarning(uiState: BackupListUiState) {
 }
 
 @Composable
-private fun BackupActionNoticeCard(uiState: BackupListUiState) {
+private fun BackupActionNoticeCard(
+    uiState: BackupListUiState,
+    onViewTask: (String) -> Unit,
+    viewTaskLabel: String
+) {
     val notice = uiState.pendingActionNotice
     if (notice == null && uiState.actionErrorMessage == null) return
     val actionName = notice?.let {
@@ -725,6 +739,7 @@ private fun BackupActionNoticeCard(uiState: BackupListUiState) {
     } else {
         stringResource(R.string.backup_action_failed, uiState.actionErrorMessage.orEmpty())
     }
+    val taskRoute = taskDetailRouteForNotice(uiState.selectedNodeName, notice?.taskId)
 
     Card(
         modifier = Modifier
@@ -738,11 +753,14 @@ private fun BackupActionNoticeCard(uiState: BackupListUiState) {
             }
         )
     ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(12.dp),
-            style = MaterialTheme.typography.bodySmall
-        )
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(text = message, style = MaterialTheme.typography.bodySmall)
+            if (taskRoute != null) {
+                TextButton(onClick = { onViewTask(taskRoute) }) {
+                    Text(viewTaskLabel)
+                }
+            }
+        }
     }
 }
 

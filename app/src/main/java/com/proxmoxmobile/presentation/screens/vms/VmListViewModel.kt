@@ -3,6 +3,8 @@ package com.proxmoxmobile.presentation.screens.vms
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proxmoxmobile.data.model.VirtualMachine
+import com.proxmoxmobile.data.model.TaskReference
+import com.proxmoxmobile.data.task.TaskTracker
 import com.proxmoxmobile.data.vm.VmPowerAction
 import com.proxmoxmobile.data.vm.VmRepository
 import com.proxmoxmobile.data.vm.VmResult
@@ -16,6 +18,7 @@ class VmListViewModel(
     private val nodeName: String?,
     private val repository: VmRepository,
     private val deleteRequiresStoppedMessage: String,
+    private val taskTracker: TaskTracker? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(VmListUiState(nodeName = nodeName))
@@ -142,6 +145,12 @@ class VmListViewModel(
 
             when (result) {
                 is VmResult.Success -> {
+                    result.data.taskId?.let { taskId ->
+                        taskTracker?.register(
+                            reference = TaskReference(node, taskId),
+                            operation = "vm-${action.apiValue}"
+                        )
+                    }
                     _uiState.update {
                         val notice = VmActionNotice(
                             vmid = vm.vmid,
