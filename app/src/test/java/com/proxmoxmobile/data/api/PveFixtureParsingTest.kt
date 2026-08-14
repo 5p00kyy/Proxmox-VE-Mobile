@@ -123,6 +123,43 @@ class PveFixtureParsingTest {
         assertEquals("synthetic validation failure", response.getAsJsonObject("errors").get("vmid").asString)
     }
 
+    @Test
+    fun pve8MutationFixtures_parseAsyncTaskAndSynchronousNullResponses() {
+        val taskFixtures = listOf(
+            "lxc-create.json",
+            "qemu-snapshot-create.json",
+            "qemu-snapshot-delete.json",
+            "qemu-snapshot-rollback.json",
+            "lxc-snapshot-create.json",
+            "lxc-snapshot-delete.json",
+            "lxc-snapshot-rollback.json",
+            "qemu-migrate.json",
+            "lxc-migrate.json",
+            "backup-create.json",
+            "backup-delete.json",
+            "qemu-restore.json",
+            "lxc-restore.json"
+        )
+        val taskResponseType = object : TypeToken<ApiResponse<String>>() {}.type
+        val nullResponseType = object : TypeToken<ApiResponse<Unit?>>() {}.type
+
+        val lifecycleResponse = parse<String>(
+            pve8Fixture("lifecycle", "lxc-start.json"),
+            taskResponseType
+        )
+        assertTrue(lifecycleResponse.data.contains(":vzstart:"))
+
+        taskFixtures.forEach { fixtureName ->
+            val response = parse<String>(pve8Fixture("mutation", fixtureName), taskResponseType)
+            assertTrue("$fixtureName must return a UPID", response.data.startsWith("UPID:"))
+        }
+
+        listOf("qemu-config-update.json", "lxc-config-update.json").forEach { fixtureName ->
+            val response = parse<Unit?>(pve8Fixture("mutation", fixtureName), nullResponseType)
+            assertEquals(null, response.data)
+        }
+    }
+
     private fun <T> parse(json: String, type: Type): ApiResponse<T> {
         return gson.fromJson(json, type)
     }

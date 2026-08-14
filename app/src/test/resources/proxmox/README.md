@@ -35,3 +35,7 @@ The PVE 8 read fixtures additionally cover VM and LXC inventory, snapshots,
 selected configuration fields, effective permissions, terminal task failures,
 task logs, and the standard `data` plus `errors` failure envelope. They are
 schema fixtures only and do not establish live compatibility or support.
+
+PVE 8 mutation fixtures cover the raw task responses consumed by the existing
+LXC, snapshot, migration, backup, restore, and guest-creation paths. Selected
+configuration updates intentionally use the documented `data: null` envelope.

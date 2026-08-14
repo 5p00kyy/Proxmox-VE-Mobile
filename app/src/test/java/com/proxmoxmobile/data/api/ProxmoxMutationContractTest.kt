@@ -8,6 +8,7 @@ import com.proxmoxmobile.data.model.LxcDeleteRequest
 import com.proxmoxmobile.data.model.LxcRestoreRequest
 import com.proxmoxmobile.data.model.LoginRequest
 import com.proxmoxmobile.data.model.QemuMigrationRequest
+import com.proxmoxmobile.data.model.QemuRestoreRequest
 import com.proxmoxmobile.data.model.QemuDeleteRequest
 import com.proxmoxmobile.data.model.SnapshotRollbackRequest
 import com.proxmoxmobile.data.model.VMConfigUpdateRequest
@@ -69,6 +70,20 @@ class ProxmoxMutationContractTest {
         assertEquals(
             mapOf("force" to "1", "purge" to "0"),
             LxcDeleteRequest(force = true, purge = false).toFormFields()
+        )
+        assertEquals(
+            mapOf(
+                "vmid" to "102",
+                "archive" to "local:backup/vzdump-qemu-100.vma.zst",
+                "storage" to "local-lvm",
+                "name" to "restored"
+            ),
+            QemuRestoreRequest(
+                vmid = 102,
+                archive = "local:backup/vzdump-qemu-100.vma.zst",
+                storage = "local-lvm",
+                name = "restored"
+            ).toFormFields()
         )
         assertEquals(
             mapOf("snapname" to "before-upgrade", "start" to "1"),
