@@ -10,6 +10,7 @@ import com.proxmoxmobile.data.api.updateVMConfig
 import com.proxmoxmobile.data.api.updateVMSnapshotConfig
 import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.error.AppErrorMapper
+import com.proxmoxmobile.data.error.MutationTaskMissingException
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.QemuMigrationRequest
 import com.proxmoxmobile.data.model.PveNullResponse
@@ -45,7 +46,7 @@ class VmRepository(
             VmCreateResult(
                 nodeName = normalizedNodeName,
                 vmid = normalizedRequest.vmid,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -89,7 +90,7 @@ class VmRepository(
             VmActionResult(
                 vmid = vmid,
                 action = action,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -106,7 +107,7 @@ class VmRepository(
             VmActionResult(
                 vmid = vmid,
                 action = VmPowerAction.Delete,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -146,7 +147,7 @@ class VmRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = VmSnapshotAction.Create,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -169,7 +170,7 @@ class VmRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = VmSnapshotAction.Delete,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -192,7 +193,7 @@ class VmRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = VmSnapshotAction.Rollback,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -279,7 +280,7 @@ class VmRepository(
                 vmid = vmid,
                 sourceNodeName = sourceNodeName,
                 targetNodeName = targetNodeName,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -405,8 +406,9 @@ class VmRepository(
 
 }
 
-private fun String.toProxmoxTaskIdOrNull(): String? {
+private fun String.requireProxmoxTaskId(): String {
     return trim().takeIf { it.startsWith("UPID:") }
+        ?: throw MutationTaskMissingException()
 }
 
 private const val CURRENT_SNAPSHOT_NAME = "current"

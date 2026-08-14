@@ -1,6 +1,7 @@
 package com.proxmoxmobile.data.vm
 
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.model.QemuMigrationRequest
 import com.proxmoxmobile.data.model.PveNullResponse
 import com.proxmoxmobile.data.model.SnapshotConfigUpdateRequest
@@ -131,18 +132,36 @@ class VmRepositoryTest {
     }
 
     @Test
-    fun performAction_onlyReturnsTrimmedProxmoxUpidTaskIds() = runBlocking {
+    fun asyncMutations_reportUnknownOutcomeWhenTaskIdIsInvalid() = runBlocking {
         val validRepository = VmRepository(FakeVmApi(actionTaskId = "  UPID:fixture:123:start:100  "))
-        val invalidRepository = VmRepository(FakeVmApi(actionTaskId = "not-a-upid"))
-        val blankRepository = VmRepository(FakeVmApi(actionTaskId = "   "))
+        val invalidRepository = VmRepository(
+            FakeVmApi(
+                createTaskId = "not-a-upid",
+                actionTaskId = "not-a-upid",
+                deleteTaskId = "not-a-upid",
+                createSnapshotTaskId = "not-a-upid",
+                deleteSnapshotTaskId = "not-a-upid",
+                rollbackSnapshotTaskId = "not-a-upid",
+                migrationTaskId = "not-a-upid"
+            )
+        )
 
         val validResult = validRepository.performAction("pve", 100, VmPowerAction.Start)
-        val invalidResult = invalidRepository.performAction("pve", 100, VmPowerAction.Start)
-        val blankResult = blankRepository.performAction("pve", 100, VmPowerAction.Start)
+        val invalidResults = listOf(
+            invalidRepository.createVirtualMachine("pve", VMCreateRequest(vmid = 100, name = "web")),
+            invalidRepository.performAction("pve", 100, VmPowerAction.Start),
+            invalidRepository.deleteVirtualMachine("pve", 100),
+            invalidRepository.createSnapshot("pve", 100, VMSnapshotCreateRequest("snapshot")),
+            invalidRepository.deleteSnapshot("pve", 100, "snapshot"),
+            invalidRepository.rollbackSnapshot("pve", 100, "snapshot"),
+            invalidRepository.migrateVM("pve-a", 100, QemuMigrationRequest(target = "pve-b"))
+        )
 
         assertEquals("UPID:fixture:123:start:100", (validResult as VmResult.Success).data.taskId)
-        assertNull((invalidResult as VmResult.Success).data.taskId)
-        assertNull((blankResult as VmResult.Success).data.taskId)
+        invalidResults.forEach { result ->
+            assertTrue(result is VmResult.Error)
+            assertTrue((result as VmResult.Error).error is AppError.UnknownOutcome)
+        }
     }
 
     @Test
@@ -159,21 +178,6 @@ class VmRepositoryTest {
         assertEquals("UPID:fixture:123:qmdestroy:100", action.taskId)
         assertEquals(listOf(100), api.deleteRequests)
         assertEquals(emptyList<String>(), api.actionRequests)
-    }
-
-    @Test
-    fun deleteVirtualMachine_onlyReturnsTrimmedProxmoxUpidTaskIds() = runBlocking {
-        val validRepository = VmRepository(FakeVmApi(deleteTaskId = "  UPID:fixture:123:qmdestroy:100  "))
-        val invalidRepository = VmRepository(FakeVmApi(deleteTaskId = "deleted"))
-        val blankRepository = VmRepository(FakeVmApi(deleteTaskId = "   "))
-
-        val validResult = validRepository.deleteVirtualMachine("pve", 100)
-        val invalidResult = invalidRepository.deleteVirtualMachine("pve", 100)
-        val blankResult = blankRepository.deleteVirtualMachine("pve", 100)
-
-        assertEquals("UPID:fixture:123:qmdestroy:100", (validResult as VmResult.Success).data.taskId)
-        assertNull((invalidResult as VmResult.Success).data.taskId)
-        assertNull((blankResult as VmResult.Success).data.taskId)
     }
 
     @Test

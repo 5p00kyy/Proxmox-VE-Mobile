@@ -1,6 +1,7 @@
 package com.proxmoxmobile.data.lxc
 
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.model.Container
 import com.proxmoxmobile.data.model.ContainerConfigUpdateRequest
 import com.proxmoxmobile.data.model.ContainerCreateRequest
@@ -139,18 +140,39 @@ class LxcRepositoryTest {
     }
 
     @Test
-    fun performAction_onlyReturnsTrimmedProxmoxUpidTaskIds() = runBlocking {
+    fun asyncMutations_reportUnknownOutcomeWhenTaskIdIsInvalid() = runBlocking {
         val validRepository = LxcRepository(FakeLxcApi(actionTaskId = "  UPID:fixture:123:start:100  "))
-        val invalidRepository = LxcRepository(FakeLxcApi(actionTaskId = "not-a-upid"))
-        val blankRepository = LxcRepository(FakeLxcApi(actionTaskId = "   "))
+        val invalidRepository = LxcRepository(
+            FakeLxcApi(
+                createTaskId = "not-a-upid",
+                actionTaskId = "not-a-upid",
+                deleteTaskId = "not-a-upid",
+                migrationTaskId = "not-a-upid",
+                snapshotCreateTaskId = "not-a-upid",
+                snapshotDeleteTaskId = "not-a-upid",
+                snapshotRollbackTaskId = "not-a-upid"
+            )
+        )
 
         val validResult = validRepository.performAction("pve", 100, LxcPowerAction.Start)
-        val invalidResult = invalidRepository.performAction("pve", 100, LxcPowerAction.Start)
-        val blankResult = blankRepository.performAction("pve", 100, LxcPowerAction.Start)
+        val invalidResults = listOf(
+            invalidRepository.createContainer(
+                "pve",
+                ContainerCreateRequest(vmid = 100, ostemplate = "local:vztmpl/debian.tar.zst", hostname = "web")
+            ),
+            invalidRepository.performAction("pve", 100, LxcPowerAction.Start),
+            invalidRepository.deleteContainer("pve", 100),
+            invalidRepository.migrateContainer("pve-a", 100, LxcMigrationRequest(target = "pve-b")),
+            invalidRepository.createSnapshot("pve", 100, LxcSnapshotCreateRequest("snapshot")),
+            invalidRepository.deleteSnapshot("pve", 100, "snapshot"),
+            invalidRepository.rollbackSnapshot("pve", 100, "snapshot")
+        )
 
         assertEquals("UPID:fixture:123:start:100", (validResult as LxcResult.Success).data.taskId)
-        assertNull((invalidResult as LxcResult.Success).data.taskId)
-        assertNull((blankResult as LxcResult.Success).data.taskId)
+        invalidResults.forEach { result ->
+            assertTrue(result is LxcResult.Error)
+            assertTrue((result as LxcResult.Error).error is AppError.UnknownOutcome)
+        }
     }
 
     @Test
@@ -167,21 +189,6 @@ class LxcRepositoryTest {
         assertEquals("UPID:fixture:123:vzdestroy:100", action.taskId)
         assertEquals(listOf(100), api.deleteRequests)
         assertEquals(emptyList<String>(), api.actionRequests)
-    }
-
-    @Test
-    fun deleteContainer_onlyReturnsTrimmedProxmoxUpidTaskIds() = runBlocking {
-        val validRepository = LxcRepository(FakeLxcApi(deleteTaskId = "  UPID:fixture:123:vzdestroy:100  "))
-        val invalidRepository = LxcRepository(FakeLxcApi(deleteTaskId = "deleted"))
-        val blankRepository = LxcRepository(FakeLxcApi(deleteTaskId = "   "))
-
-        val validResult = validRepository.deleteContainer("pve", 100)
-        val invalidResult = invalidRepository.deleteContainer("pve", 100)
-        val blankResult = blankRepository.deleteContainer("pve", 100)
-
-        assertEquals("UPID:fixture:123:vzdestroy:100", (validResult as LxcResult.Success).data.taskId)
-        assertNull((invalidResult as LxcResult.Success).data.taskId)
-        assertNull((blankResult as LxcResult.Success).data.taskId)
     }
 
     @Test

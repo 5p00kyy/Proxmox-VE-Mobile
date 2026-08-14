@@ -1,6 +1,7 @@
 package com.proxmoxmobile.data.backup
 
 import com.proxmoxmobile.data.model.ApiResponse
+import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.model.Backup
 import com.proxmoxmobile.data.model.BackupCreateRequest
 import com.proxmoxmobile.data.model.BackupVolumeIdentity
@@ -190,22 +191,36 @@ class BackupRepositoryTest {
     }
 
     @Test
-    fun deleteBackup_usesTypedIdentityAndTreatsMissingUpidAsSuccess() = runBlocking {
-        val api = FakeBackupApi(deleteTaskId = null)
+    fun asyncMutations_reportUnknownOutcomeWhenTaskIdIsMissingOrInvalid() = runBlocking {
+        val api = FakeBackupApi(
+            createTaskId = "not-a-upid",
+            deleteTaskId = null,
+            qemuRestoreTaskId = "not-a-upid",
+            lxcRestoreTaskId = "not-a-upid"
+        )
         val repository = BackupRepository(api)
         val identity = BackupVolumeIdentity(
             storage = " local ",
             volume = " backup/vzdump-qemu-100.vma.zst "
         )
 
-        val result = repository.deleteBackup(" pve ", identity)
+        val results = listOf(
+            repository.createBackup("pve", BackupCreateRequest(vmid = "100", storage = "local")),
+            repository.deleteBackup(" pve ", identity),
+            repository.restoreQemu(
+                "pve",
+                QemuRestoreRequest(vmid = 101, archive = "local:backup/vzdump-qemu-100.vma.zst")
+            ),
+            repository.restoreLxc(
+                "pve",
+                LxcRestoreRequest(vmid = 201, ostemplate = "local:backup/vzdump-lxc-200.tar.zst")
+            )
+        )
 
-        assertTrue(result is BackupResult.Success)
-        val mutation = (result as BackupResult.Success).data
-        assertEquals(BackupMutation.Delete, mutation.action)
-        assertEquals("pve", mutation.nodeName)
-        assertEquals(BackupVolumeIdentity("local", "backup/vzdump-qemu-100.vma.zst"), mutation.identity)
-        assertNull(mutation.taskId)
+        results.forEach { result ->
+            assertTrue(result is BackupResult.Error)
+            assertTrue((result as BackupResult.Error).error is AppError.UnknownOutcome)
+        }
         assertEquals(
             Triple("pve", "local", "backup/vzdump-qemu-100.vma.zst"),
             api.deleteRequests.single()

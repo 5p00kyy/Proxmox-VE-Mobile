@@ -23,6 +23,9 @@ sealed interface AppError {
     data class Timeout(override val message: String = "Connection timed out") : AppError
     data class NotFound(override val message: String) : AppError
     data class Server(override val message: String, val statusCode: Int? = null) : AppError
+    data class UnknownOutcome(
+        override val message: String = "The operation may have been submitted, but no task ID was returned. Check the resource state before retrying."
+    ) : AppError
     data class Unknown(override val message: String) : AppError
 }
 
@@ -42,6 +45,7 @@ object AppErrorMapper {
             exception is UnknownServiceException -> AppError.HostUnreachable(
                 exception.message ?: "Connection is not supported"
             )
+            exception is MutationTaskMissingException -> AppError.UnknownOutcome()
             exception is IllegalArgumentException -> AppError.Validation(
                 exception.message ?: "Invalid request"
             )
@@ -59,3 +63,5 @@ object AppErrorMapper {
         }
     }
 }
+
+class MutationTaskMissingException : IllegalStateException()

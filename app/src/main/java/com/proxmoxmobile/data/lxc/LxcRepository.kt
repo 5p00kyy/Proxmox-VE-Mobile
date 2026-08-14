@@ -10,6 +10,7 @@ import com.proxmoxmobile.data.api.updateContainerConfig
 import com.proxmoxmobile.data.api.updateLXCSnapshotConfig
 import com.proxmoxmobile.data.error.AppError
 import com.proxmoxmobile.data.error.AppErrorMapper
+import com.proxmoxmobile.data.error.MutationTaskMissingException
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Container
 import com.proxmoxmobile.data.model.ContainerConfigUpdateRequest
@@ -48,7 +49,7 @@ class LxcRepository(
             LxcCreateResult(
                 nodeName = normalizedNodeName,
                 vmid = normalizedRequest.vmid,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -92,7 +93,7 @@ class LxcRepository(
             LxcActionResult(
                 vmid = vmid,
                 action = action,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -109,7 +110,7 @@ class LxcRepository(
             LxcActionResult(
                 vmid = vmid,
                 action = LxcPowerAction.Delete,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -149,7 +150,7 @@ class LxcRepository(
                 vmid = vmid,
                 sourceNodeName = sourceNodeName,
                 targetNodeName = targetNodeName,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -189,7 +190,7 @@ class LxcRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = LxcSnapshotAction.Create,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -212,7 +213,7 @@ class LxcRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = LxcSnapshotAction.Delete,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -235,7 +236,7 @@ class LxcRepository(
                 vmid = target.vmid,
                 snapshotName = target.snapshotName,
                 action = LxcSnapshotAction.Rollback,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -356,8 +357,9 @@ class LxcRepository(
 
 }
 
-private fun String.toProxmoxTaskIdOrNull(): String? {
+private fun String.requireProxmoxTaskId(): String {
     return trim().takeIf { it.startsWith("UPID:") }
+        ?: throw MutationTaskMissingException()
 }
 
 private const val CURRENT_SNAPSHOT_NAME = "current"

@@ -5,6 +5,7 @@ import com.proxmoxmobile.data.api.createBackup
 import com.proxmoxmobile.data.api.restoreContainer
 import com.proxmoxmobile.data.api.restoreVM
 import com.proxmoxmobile.data.error.AppError
+import com.proxmoxmobile.data.error.MutationTaskMissingException
 import com.proxmoxmobile.data.error.AppErrorMapper
 import com.proxmoxmobile.data.model.ApiResponse
 import com.proxmoxmobile.data.model.Backup
@@ -189,7 +190,7 @@ class BackupRepository(
                 nodeName = normalizedNodeName,
                 vmid = normalizedRequest.vmid?.toIntOrNull(),
                 identity = null,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -208,7 +209,7 @@ class BackupRepository(
                 nodeName = normalizedNodeName,
                 vmid = null,
                 identity = normalizedIdentity,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -227,7 +228,7 @@ class BackupRepository(
                 nodeName = normalizedNodeName,
                 vmid = normalizedRequest.vmid,
                 identity = null,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -246,7 +247,7 @@ class BackupRepository(
                 nodeName = normalizedNodeName,
                 vmid = normalizedRequest.vmid,
                 identity = null,
-                taskId = response.data.toProxmoxTaskIdOrNull()
+                taskId = response.data.requireProxmoxTaskId()
             )
         }
     }
@@ -509,6 +510,7 @@ data class BackupMutationResult(
 
 class BackupNotAuthenticatedException : IllegalStateException("Not authenticated")
 
-private fun String?.toProxmoxTaskIdOrNull(): String? {
+private fun String?.requireProxmoxTaskId(): String {
     return this?.trim()?.takeIf { it.startsWith("UPID:") }
+        ?: throw MutationTaskMissingException()
 }
