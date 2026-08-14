@@ -2,6 +2,7 @@ package com.proxmoxmobile.presentation.navigation
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import com.proxmoxmobile.data.model.GuestType
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -21,6 +22,13 @@ sealed class Screen(val route: String) {
             return "container_list/${nodeName.asRouteSegment()}"
         }
     }
+    object GuestCreate : Screen("guest_create/{node}/{guestType}") {
+        const val pattern = "guest_create/{node}/{guestType}"
+
+        fun createRoute(node: String, guestType: GuestType): String {
+            return "guest_create/${node.asRouteSegment()}/${guestType.apiValue}"
+        }
+    }
     object Storage : Screen("storage") {
         const val pattern = "storage/{nodeName}"
 
@@ -28,14 +36,17 @@ sealed class Screen(val route: String) {
             return "storage/${nodeName.asRouteSegment()}"
         }
     }
-    object Network : Screen("network")
-    object NodeNetwork : Screen("network/{node}") {
+    object Network : Screen("network/{node}") {
         fun createRoute(node: String): String {
             return "network/${node.asRouteSegment()}"
         }
     }
     object Users : Screen("users")
-    object Backups : Screen("backups")
+    object Backups : Screen("backups/{node}") {
+        fun createRoute(node: String): String {
+            return "backups/${node.asRouteSegment()}"
+        }
+    }
     object Tasks : Screen("tasks")
     object NodeTasks : Screen("tasks/{node}") {
         fun createRoute(node: String): String {
@@ -51,21 +62,13 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     
     // Detail screens
-    object VMDetail : Screen("vm_detail/{vmid}") {
-        fun createRoute(vmid: Int) = "vm_detail/$vmid"
-    }
-
-    object VMDetailWithNode : Screen("vm_detail/{node}/{vmid}") {
+    object VMDetail : Screen("vm_detail/{node}/{vmid}") {
         fun createRoute(node: String, vmid: Int): String {
             return "vm_detail/${node.asRouteSegment()}/$vmid"
         }
     }
-    
-    object ContainerDetail : Screen("container_detail/{vmid}") {
-        fun createRoute(vmid: Int) = "container_detail/$vmid"
-    }
 
-    object ContainerDetailWithNode : Screen("container_detail/{node}/{vmid}") {
+    object ContainerDetail : Screen("container_detail/{node}/{vmid}") {
         fun createRoute(node: String, vmid: Int): String {
             return "container_detail/${node.asRouteSegment()}/$vmid"
         }
@@ -99,9 +102,9 @@ sealed class Screen(val route: String) {
                 Dashboard.route,
                 VMList.pattern,
                 ContainerList.pattern,
+                GuestCreate.route,
                 Storage.pattern,
                 Network.route,
-                NodeNetwork.route,
                 Users.route,
                 Backups.route,
                 Tasks.route,
@@ -110,9 +113,7 @@ sealed class Screen(val route: String) {
                 Cluster.route,
                 Settings.route,
                 VMDetail.route,
-                VMDetailWithNode.route,
                 ContainerDetail.route,
-                ContainerDetailWithNode.route,
                 NodeDetail.route,
                 TaskDetail.route
             )

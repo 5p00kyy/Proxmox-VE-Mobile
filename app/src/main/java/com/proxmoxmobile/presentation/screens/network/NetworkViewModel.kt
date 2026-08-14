@@ -12,42 +12,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class NetworkViewModel(
-    availableNodes: List<String>,
+    nodeName: String,
     private val repository: NetworkRepository,
     private val noNodesMessage: String,
-    initialNodeName: String? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
-    private val nodeNames = availableNodes
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .distinct()
-
     private val _uiState = MutableStateFlow(
         NetworkUiState(
-            availableNodes = nodeNames,
-            selectedNodeName = initialNodeName
-                ?.trim()
-                ?.takeIf { nodeNames.contains(it) }
-                ?: nodeNames.firstOrNull()
+            selectedNodeName = nodeName.trim().takeIf { it.isNotBlank() }
         )
     )
     val uiState: StateFlow<NetworkUiState> = _uiState.asStateFlow()
-
-    fun selectNode(nodeName: String) {
-        val normalizedNodeName = nodeName.trim().takeIf { it.isNotBlank() } ?: return
-        if (!nodeNames.contains(normalizedNodeName)) return
-        if (_uiState.value.selectedNodeName == normalizedNodeName) return
-
-        _uiState.update {
-            it.copy(
-                selectedNodeName = normalizedNodeName,
-                networkInterfaces = emptyList(),
-                errorMessage = null
-            )
-        }
-        loadNetworkInterfaces()
-    }
 
     fun loadNetworkInterfaces(showLoading: Boolean = true) {
         val node = _uiState.value.selectedNodeName
@@ -96,7 +71,6 @@ class NetworkViewModel(
 }
 
 data class NetworkUiState(
-    val availableNodes: List<String> = emptyList(),
     val selectedNodeName: String? = null,
     val networkInterfaces: List<NetworkInterface> = emptyList(),
     val isLoading: Boolean = false,

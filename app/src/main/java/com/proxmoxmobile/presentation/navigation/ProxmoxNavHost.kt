@@ -16,6 +16,7 @@ import com.proxmoxmobile.data.backup.BackupRepository
 import com.proxmoxmobile.data.cluster.ClusterRepository
 import com.proxmoxmobile.data.dashboard.DashboardRepository
 import com.proxmoxmobile.data.lxc.LxcRepository
+import com.proxmoxmobile.data.model.GuestType
 import com.proxmoxmobile.data.network.NetworkRepository
 import com.proxmoxmobile.data.node.NodeRepository
 import com.proxmoxmobile.data.storage.StorageRepository
@@ -37,6 +38,8 @@ import com.proxmoxmobile.presentation.screens.backups.BackupScreen
 import com.proxmoxmobile.presentation.screens.tasks.TaskDetailScreen
 import com.proxmoxmobile.presentation.screens.tasks.TaskScreen
 import com.proxmoxmobile.presentation.screens.cluster.ClusterScreen
+import com.proxmoxmobile.presentation.screens.guestcreation.GuestCreationRepositories
+import com.proxmoxmobile.presentation.screens.guestcreation.GuestCreationScreen
 import com.proxmoxmobile.presentation.viewmodel.MainViewModel
 
 @Composable
@@ -53,7 +56,8 @@ fun ProxmoxNavHost(
     userRepositoryOverride: UserRepository? = null,
     backupRepositoryOverride: BackupRepository? = null,
     clusterRepositoryOverride: ClusterRepository? = null,
-    dashboardRepositoryOverride: DashboardRepository? = null
+    dashboardRepositoryOverride: DashboardRepository? = null,
+    guestCreationRepositoriesOverride: GuestCreationRepositories? = null
 ) {
     val confirmationDialog by viewModel.showConfirmationDialog.collectAsState()
 
@@ -99,6 +103,26 @@ fun ProxmoxNavHost(
                 repositoryOverride = vmRepositoryOverride
             )
         }
+
+        composable(Screen.GuestCreate.pattern) { backStackEntry ->
+            val node = backStackEntry.arguments?.getString("node")?.let(Uri::decode)
+            val guestType = backStackEntry.arguments?.getString("guestType")?.let { value ->
+                when (value.lowercase()) {
+                    GuestType.Qemu.apiValue -> GuestType.Qemu
+                    GuestType.Lxc.apiValue -> GuestType.Lxc
+                    else -> null
+                }
+            }
+            if (!node.isNullOrBlank() && guestType != null) {
+                GuestCreationScreen(
+                    navController = navController,
+                    viewModel = viewModel,
+                    nodeName = node,
+                    guestType = guestType,
+                    repositoriesOverride = guestCreationRepositoriesOverride
+                )
+            }
+        }
         
         composable(Screen.Storage.pattern) { backStackEntry ->
             val nodeName = backStackEntry.arguments?.getString("nodeName")?.let(Uri::decode)
@@ -110,22 +134,16 @@ fun ProxmoxNavHost(
             )
         }
         
-        composable(Screen.Network.route) {
-            NetworkScreen(
-                navController = navController,
-                viewModel = viewModel,
-                repositoryOverride = networkRepositoryOverride
-            )
-        }
-
-        composable(Screen.NodeNetwork.route) { backStackEntry ->
+        composable(Screen.Network.route) { backStackEntry ->
             val node = backStackEntry.arguments?.getString("node")?.let(Uri::decode)
-            NetworkScreen(
-                navController = navController,
-                viewModel = viewModel,
-                initialNodeName = node,
-                repositoryOverride = networkRepositoryOverride
-            )
+            if (!node.isNullOrBlank()) {
+                NetworkScreen(
+                    navController = navController,
+                    viewModel = viewModel,
+                    nodeName = node,
+                    repositoryOverride = networkRepositoryOverride
+                )
+            }
         }
         
         composable(Screen.Users.route) {
@@ -178,12 +196,16 @@ fun ProxmoxNavHost(
             )
         }
         
-        composable(Screen.Backups.route) {
-            BackupScreen(
-                navController = navController,
-                viewModel = viewModel,
-                repositoryOverride = backupRepositoryOverride
-            )
+        composable(Screen.Backups.route) { backStackEntry ->
+            val node = backStackEntry.arguments?.getString("node")?.let(Uri::decode)
+            if (!node.isNullOrBlank()) {
+                BackupScreen(
+                    navController = navController,
+                    viewModel = viewModel,
+                    nodeName = node,
+                    repositoryOverride = backupRepositoryOverride
+                )
+            }
         }
         
         composable(Screen.Cluster.route) {
@@ -221,22 +243,9 @@ fun ProxmoxNavHost(
         }
 
         composable(Screen.ContainerDetail.route) { backStackEntry ->
-            val vmid = backStackEntry.arguments?.getString("vmid")?.toIntOrNull()
-            if (vmid != null) {
-                com.proxmoxmobile.presentation.screens.containers.ContainerDetailScreen(
-                    vmid = vmid,
-                    nodeName = null,
-                    viewModel = viewModel,
-                    navController = navController,
-                    repositoryOverride = lxcRepositoryOverride
-                )
-            }
-        }
-
-        composable(Screen.ContainerDetailWithNode.route) { backStackEntry ->
             val node = backStackEntry.arguments?.getString("node")?.let(Uri::decode)
             val vmid = backStackEntry.arguments?.getString("vmid")?.toIntOrNull()
-            if (vmid != null) {
+            if (!node.isNullOrBlank() && vmid != null) {
                 com.proxmoxmobile.presentation.screens.containers.ContainerDetailScreen(
                     vmid = vmid,
                     nodeName = node,
@@ -248,22 +257,9 @@ fun ProxmoxNavHost(
         }
 
         composable(Screen.VMDetail.route) { backStackEntry ->
-            val vmid = backStackEntry.arguments?.getString("vmid")?.toIntOrNull()
-            if (vmid != null) {
-                VMDetailScreen(
-                    vmid = vmid,
-                    nodeName = null,
-                    viewModel = viewModel,
-                    navController = navController,
-                    repositoryOverride = vmRepositoryOverride
-                )
-            }
-        }
-
-        composable(Screen.VMDetailWithNode.route) { backStackEntry ->
             val node = backStackEntry.arguments?.getString("node")?.let(Uri::decode)
             val vmid = backStackEntry.arguments?.getString("vmid")?.toIntOrNull()
-            if (vmid != null) {
+            if (!node.isNullOrBlank() && vmid != null) {
                 VMDetailScreen(
                     vmid = vmid,
                     nodeName = node,

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.proxmoxmobile.data.model.GuestType
 
 class ScreenTest {
     @Test
@@ -14,9 +15,9 @@ class ScreenTest {
             Screen.Dashboard.route,
             Screen.VMList.pattern,
             Screen.ContainerList.pattern,
+            Screen.GuestCreate.pattern,
             Screen.Storage.pattern,
             Screen.Network.route,
-            Screen.NodeNetwork.route,
             Screen.Users.route,
             Screen.Backups.route,
             Screen.Tasks.route,
@@ -25,9 +26,7 @@ class ScreenTest {
             Screen.Cluster.route,
             Screen.Settings.route,
             Screen.VMDetail.route,
-            Screen.VMDetailWithNode.route,
             Screen.ContainerDetail.route,
-            Screen.ContainerDetailWithNode.route,
             Screen.NodeDetail.route,
             Screen.TaskDetail.route
         )
@@ -59,8 +58,13 @@ class ScreenTest {
 
         assertEquals("vm_list/lab%20node%2F1", Screen.VMList.createRoute(node))
         assertEquals("container_list/lab%20node%2F1", Screen.ContainerList.createRoute(node))
+        assertEquals(
+            "guest_create/lab%20node%2F1/lxc",
+            Screen.GuestCreate.createRoute(node, GuestType.Lxc)
+        )
         assertEquals("storage/lab%20node%2F1", Screen.Storage.createRoute(node))
-        assertEquals("network/lab%20node%2F1", Screen.NodeNetwork.createRoute(node))
+        assertEquals("network/lab%20node%2F1", Screen.Network.createRoute(node))
+        assertEquals("backups/lab%20node%2F1", Screen.Backups.createRoute(node))
         assertEquals("tasks/lab%20node%2F1", Screen.NodeTasks.createRoute(node))
         assertEquals("node_detail/lab%20node%2F1", Screen.NodeDetail.createRoute(node))
     }
@@ -70,10 +74,10 @@ class ScreenTest {
         val node = "cluster/a"
 
         assertEquals("tasks/cluster%2Fa/102", Screen.ResourceTasks.createRoute(node, 102))
-        assertEquals("vm_detail/cluster%2Fa/102", Screen.VMDetailWithNode.createRoute(node, 102))
+        assertEquals("vm_detail/cluster%2Fa/102", Screen.VMDetail.createRoute(node, 102))
         assertEquals(
             "container_detail/cluster%2Fa/102",
-            Screen.ContainerDetailWithNode.createRoute(node, 102)
+            Screen.ContainerDetail.createRoute(node, 102)
         )
     }
 

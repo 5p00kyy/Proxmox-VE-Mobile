@@ -60,7 +60,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeVmDetailRouteRendersPopulatedContent() {
         startFakeAuthenticatedRoute(
-            route = Screen.VMDetailWithNode.createRoute(LAB_NODE, VM_ID),
+            route = Screen.VMDetail.createRoute(LAB_NODE, VM_ID),
             vmRepositoryOverride = NavigationSmokeFixtures.fakeVmRepository()
         )
 
@@ -73,7 +73,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeContainerDetailRouteRendersPopulatedContent() {
         startFakeAuthenticatedRoute(
-            route = Screen.ContainerDetailWithNode.createRoute(LAB_NODE, LXC_ID),
+            route = Screen.ContainerDetail.createRoute(LAB_NODE, LXC_ID),
             lxcRepositoryOverride = NavigationSmokeFixtures.fakeLxcRepository()
         )
 
@@ -128,7 +128,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeNetworkRouteRendersPopulatedContent() {
         startFakeAuthenticatedRoute(
-            route = Screen.NodeNetwork.createRoute(LAB_NODE),
+            route = Screen.Network.createRoute(LAB_NODE),
             networkRepositoryOverride = NavigationSmokeFixtures.fakeNetworkRepository()
         )
 
@@ -141,7 +141,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeNetworkRouteRendersEmptyState() {
         startFakeAuthenticatedRoute(
-            route = Screen.NodeNetwork.createRoute(LAB_NODE),
+            route = Screen.Network.createRoute(LAB_NODE),
             networkRepositoryOverride = NavigationSmokeFixtures.fakeNetworkRepository(interfaces = emptyList())
         )
 
@@ -183,7 +183,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeBackupsRouteRendersPopulatedContent() {
         startFakeAuthenticatedRoute(
-            route = Screen.Backups.route,
+            route = Screen.Backups.createRoute(LAB_NODE),
             backupRepositoryOverride = NavigationSmokeFixtures.fakeBackupRepository()
         )
 
@@ -198,7 +198,7 @@ class DetailRouteSmokeTest {
     @Test
     fun fakeBackupsRouteRendersEmptyStateWithStorageFilter() {
         startFakeAuthenticatedRoute(
-            route = Screen.Backups.route,
+            route = Screen.Backups.createRoute(LAB_NODE),
             backupRepositoryOverride = NavigationSmokeFixtures.fakeBackupRepository(
                 storageContentForName = { emptyList() }
             )

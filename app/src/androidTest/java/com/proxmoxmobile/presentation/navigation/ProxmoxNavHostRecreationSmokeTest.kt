@@ -97,7 +97,7 @@ class ProxmoxNavHostRecreationSmokeTest {
     @Test
     fun postLoginNodeNetworkRouteSurvivesRecreationAndBackgroundResume() {
         assertRouteSurvivesRecreationAndBackgroundResume(
-            route = Screen.NodeNetwork.createRoute(NavigationSmokeFixtures.LAB_NODE),
+            route = Screen.Network.createRoute(NavigationSmokeFixtures.LAB_NODE),
             overrides = NavigationRepositoryOverrides(
                 networkRepositoryOverride = NavigationSmokeFixtures.fakeNetworkRepository()
             ),
@@ -152,7 +152,7 @@ class ProxmoxNavHostRecreationSmokeTest {
     @Test
     fun vmDetailRouteSurvivesRecreationAndBackgroundResume() {
         assertRouteSurvivesRecreationAndBackgroundResume(
-            route = Screen.VMDetailWithNode.createRoute(
+            route = Screen.VMDetail.createRoute(
                 NavigationSmokeFixtures.LAB_NODE,
                 NavigationSmokeFixtures.VM_ID
             ),
@@ -177,7 +177,7 @@ class ProxmoxNavHostRecreationSmokeTest {
     @Test
     fun lxcDetailRouteSurvivesRecreationAndBackgroundResume() {
         assertRouteSurvivesRecreationAndBackgroundResume(
-            route = Screen.ContainerDetailWithNode.createRoute(
+            route = Screen.ContainerDetail.createRoute(
                 NavigationSmokeFixtures.LAB_NODE,
                 NavigationSmokeFixtures.LXC_ID
             ),
@@ -202,7 +202,7 @@ class ProxmoxNavHostRecreationSmokeTest {
     @Test
     fun backupsRouteSurvivesRecreationAndBackgroundResume() {
         assertRouteSurvivesRecreationAndBackgroundResume(
-            route = Screen.Backups.route,
+            route = Screen.Backups.createRoute(NavigationSmokeFixtures.LAB_NODE),
             overrides = NavigationRepositoryOverrides(
                 backupRepositoryOverride = NavigationSmokeFixtures.fakeBackupRepository()
             ),

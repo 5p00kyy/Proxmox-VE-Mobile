@@ -103,12 +103,13 @@ class ProxmoxNavHostRouteSmokeTest {
     }
 
     @Test
-    fun fakeAuthenticatedSessionCanStartOnNetworkWithoutCachedNodes() {
-        startFakeAuthenticatedRoute(Screen.Network.route)
+    fun fakeAuthenticatedSessionCanStartOnNodeNetworkRouteWithoutCachedNodes() {
+        startFakeAuthenticatedRoute(Screen.Network.createRoute(ROUTE_NODE))
 
         composeRule.onNodeWithText(text(R.string.network_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.network_error_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.network_error_no_nodes)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.network_node_label, ROUTE_NODE)).assertIsDisplayed()
+        composeRule.waitUntilAtLeastOneExists(hasText(NOT_AUTHENTICATED), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(NOT_AUTHENTICATED).assertIsDisplayed()
     }
 
     @Test
@@ -122,20 +123,11 @@ class ProxmoxNavHostRouteSmokeTest {
     }
 
     @Test
-    fun fakeAuthenticatedSessionCanStartOnBackupsWithoutCachedNodes() {
-        startFakeAuthenticatedRoute(Screen.Backups.route)
+    fun fakeAuthenticatedSessionCanStartOnNodeBackupsRouteWithoutCachedNodes() {
+        startFakeAuthenticatedRoute(Screen.Backups.createRoute(ROUTE_NODE))
 
         composeRule.onNodeWithText(text(R.string.backup_management_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.backup_error)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.backup_error_no_nodes)).assertIsDisplayed()
-    }
-
-    @Test
-    fun fakeAuthenticatedSessionCanDecodeNodeNetworkRoute() {
-        startFakeAuthenticatedRoute(Screen.NodeNetwork.createRoute(ROUTE_NODE))
-
-        composeRule.onNodeWithText(text(R.string.network_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.network_node_label, ROUTE_NODE)).fetchSemanticsNode()
+        composeRule.onNodeWithText(text(R.string.backup_node_label, ROUTE_NODE)).assertIsDisplayed()
         composeRule.waitUntilAtLeastOneExists(hasText(NOT_AUTHENTICATED), timeoutMillis = 5_000)
         composeRule.onNodeWithText(NOT_AUTHENTICATED).assertIsDisplayed()
     }

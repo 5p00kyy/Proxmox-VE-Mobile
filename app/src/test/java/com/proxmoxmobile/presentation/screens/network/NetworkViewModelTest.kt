@@ -9,44 +9,30 @@ import org.junit.Test
 
 class NetworkViewModelTest {
     @Test
-    fun init_prefersInitialNodeWhenItIsAvailable() {
+    fun init_usesRequestedNode() {
         val viewModel = networkViewModel(
-            availableNodes = listOf("pve-a", "pve-b"),
-            initialNodeName = " pve-b "
+            nodeName = " pve-b "
         )
 
         assertEquals("pve-b", viewModel.uiState.value.selectedNodeName)
     }
 
     @Test
-    fun init_fallsBackToFirstAvailableNodeWhenInitialNodeIsUnknown() {
+    fun init_doesNotProvideNodeWhenRouteNodeIsBlank() {
         val viewModel = networkViewModel(
-            availableNodes = listOf("pve-a", "pve-b"),
-            initialNodeName = "pve-c"
+            nodeName = " "
         )
 
-        assertEquals("pve-a", viewModel.uiState.value.selectedNodeName)
-    }
-
-    @Test
-    fun init_trimsAndDeduplicatesAvailableNodes() {
-        val viewModel = networkViewModel(
-            availableNodes = listOf(" pve-a ", "", "pve-a", "pve-b")
-        )
-
-        assertEquals(listOf("pve-a", "pve-b"), viewModel.uiState.value.availableNodes)
-        assertEquals("pve-a", viewModel.uiState.value.selectedNodeName)
+        assertEquals(null, viewModel.uiState.value.selectedNodeName)
     }
 
     private fun networkViewModel(
-        availableNodes: List<String>,
-        initialNodeName: String? = null
+        nodeName: String
     ): NetworkViewModel {
         return NetworkViewModel(
-            availableNodes = availableNodes,
+            nodeName = nodeName,
             repository = NetworkRepository(FakeNetworkApi()),
-            noNodesMessage = "No nodes available",
-            initialNodeName = initialNodeName
+            noNodesMessage = "No nodes available"
         )
     }
 

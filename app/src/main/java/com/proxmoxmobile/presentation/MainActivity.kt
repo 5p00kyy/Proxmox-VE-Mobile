@@ -10,9 +10,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.compose.rememberNavController
 import com.proxmoxmobile.BuildConfig
+import com.proxmoxmobile.ProxmoxApplication
 import com.proxmoxmobile.presentation.navigation.ProxmoxNavHost
 import com.proxmoxmobile.presentation.navigation.Screen
 import com.proxmoxmobile.presentation.theme.ProxmoxTheme
@@ -24,10 +26,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        val app = application as ProxmoxApplication
+        val viewModel = ViewModelProvider(this, MainViewModelFactory(app))
+            .get(MainViewModel::class.java)
         
         setContent {
             val navController = rememberNavController()
-            val viewModel: MainViewModel = viewModel()
             val sessionExpired by viewModel.sessionExpired.collectAsState()
 
             LaunchedEffect(sessionExpired) {
@@ -82,5 +87,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+private class MainViewModelFactory(
+    private val application: ProxmoxApplication
+) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (!modelClass.isAssignableFrom(MainViewModel::class.java)) {
+            throw IllegalArgumentException("Unsupported ViewModel: ${modelClass.name}")
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        return MainViewModel(
+            authSessionController = application.authSessionController,
+            taskTracker = application.taskTracker
+        ) as T
     }
 }

@@ -18,10 +18,16 @@ import android.content.Context
 import com.proxmoxmobile.data.model.Node
 import com.proxmoxmobile.data.security.ServerCertificateInfo
 import com.proxmoxmobile.presentation.auth.AuthSessionController
+import com.proxmoxmobile.presentation.auth.AuthPresentationState
+import com.proxmoxmobile.data.task.TaskTracker
 
 class MainViewModel(
-    private val authSessionController: AuthSessionController = AuthSessionController()
+    authSessionController: AuthSessionController? = null,
+    val taskTracker: TaskTracker? = null
 ) : ViewModel() {
+    private val sessionController = authSessionController ?: AuthSessionController()
+    private val ownsAuthSessionController = authSessionController == null
+
     companion object {
         private const val TAG = "MainViewModel"
     }
@@ -31,14 +37,15 @@ class MainViewModel(
     fun getCachedNodes(): List<Node>? = cachedNodes
     fun setCachedNodes(nodes: List<Node>) { cachedNodes = nodes }
 
-    val isAuthenticated: StateFlow<Boolean> = authSessionController.isAuthenticated
-    val currentServer: StateFlow<ServerConfig?> = authSessionController.currentServer
-    val authToken: StateFlow<String?> = authSessionController.authToken
-    val csrfToken: StateFlow<String?> = authSessionController.csrfToken
-    val isLoading: StateFlow<Boolean> = authSessionController.isLoading
-    val errorMessage: StateFlow<String?> = authSessionController.errorMessage
-    val untrustedServerCertificate: StateFlow<ServerCertificateInfo?> = authSessionController.untrustedServerCertificate
-    val sessionExpired: StateFlow<Boolean> = authSessionController.sessionExpired
+    val isAuthenticated: StateFlow<Boolean> = sessionController.isAuthenticated
+    val currentServer: StateFlow<ServerConfig?> = sessionController.currentServer
+    val authToken: StateFlow<String?> = sessionController.authToken
+    val csrfToken: StateFlow<String?> = sessionController.csrfToken
+    val isLoading: StateFlow<Boolean> = sessionController.isLoading
+    val errorMessage: StateFlow<String?> = sessionController.errorMessage
+    val untrustedServerCertificate: StateFlow<ServerCertificateInfo?> = sessionController.untrustedServerCertificate
+    val sessionExpired: StateFlow<Boolean> = sessionController.sessionExpired
+    val authPresentationState: StateFlow<AuthPresentationState> = sessionController.presentationState
 
     private val _showConfirmationDialog = MutableStateFlow<ConfirmationDialog?>(null)
     val showConfirmationDialog: StateFlow<ConfirmationDialog?> = _showConfirmationDialog.asStateFlow()
@@ -99,49 +106,63 @@ class MainViewModel(
     fun authenticate(serverConfig: ServerConfig, onSuccess: (() -> Unit)? = null) {
         Log.d(TAG, "Starting authentication process")
         viewModelScope.launch {
-            if (authSessionController.authenticate(serverConfig)) {
+            if (sessionController.authenticate(serverConfig)) {
                 onSuccess?.invoke()
             }
         }
     }
 
     fun getApiService(): ProxmoxApiService? {
-        return authSessionController.createApiService()
+        return sessionController.createApiService()
     }
 
     fun setAuthenticated(authenticated: Boolean) {
-        authSessionController.setAuthenticated(authenticated)
+        sessionController.setAuthenticated(authenticated)
     }
 
     fun setCurrentServer(server: ServerConfig?) {
-        authSessionController.setCurrentServer(server)
+        sessionController.setCurrentServer(server)
     }
 
     fun setLoading(loading: Boolean) {
-        authSessionController.setLoading(loading)
+        sessionController.setLoading(loading)
     }
 
     fun setErrorMessage(message: String?) {
-        authSessionController.setErrorMessage(message)
+        sessionController.setErrorMessage(message)
     }
 
     fun clearError() {
-        authSessionController.clearError()
+        sessionController.clearError()
     }
 
     fun clearUntrustedServerCertificate() {
-        authSessionController.clearUntrustedServerCertificate()
+        sessionController.clearUntrustedServerCertificate()
+    }
+
+    fun cancelTfaChallenge() {
+        sessionController.cancelTfaChallenge()
+    }
+
+    fun completeTfa(otp: String, onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            if (sessionController.completeTfa(otp)) {
+                onSuccess?.invoke()
+            }
+        }
     }
 
     fun logout() {
         Log.d(TAG, "Logging out user")
         viewModelScope.launch {
-            authSessionController.logout()
+            sessionController.logout()
         }
     }
 
     override fun onCleared() {
-        authSessionController.close()
+        if (ownsAuthSessionController) {
+            sessionController.close()
+        }
         super.onCleared()
     }
 }

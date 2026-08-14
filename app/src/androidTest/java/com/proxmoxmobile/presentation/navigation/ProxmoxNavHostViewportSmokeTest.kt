@@ -48,7 +48,7 @@ class ProxmoxNavHostViewportSmokeTest {
     @Test
     fun compactLandscapeVmDetailRendersCoreContent() {
         assertRouteRendersInViewport(
-            route = Screen.VMDetailWithNode.createRoute(
+            route = Screen.VMDetail.createRoute(
                 NavigationSmokeFixtures.LAB_NODE,
                 NavigationSmokeFixtures.VM_ID
             ),

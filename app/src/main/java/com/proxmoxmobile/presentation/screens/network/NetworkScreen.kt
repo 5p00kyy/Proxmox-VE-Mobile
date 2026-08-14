@@ -33,36 +33,25 @@ import com.proxmoxmobile.R
 fun NetworkScreen(
     navController: NavController,
     viewModel: MainViewModel,
-    initialNodeName: String? = null,
+    nodeName: String,
     repositoryOverride: NetworkRepository? = null
 ) {
-    val normalizedInitialNodeName = initialNodeName?.trim()?.takeIf { it.isNotBlank() }
-    val cachedNodes = viewModel.getCachedNodes()
-        ?.map { it.node }
-        ?.filter { it.isNotBlank() }
-        .orEmpty()
-    val availableNodes = if (normalizedInitialNodeName != null && !cachedNodes.contains(normalizedInitialNodeName)) {
-        listOf(normalizedInitialNodeName) + cachedNodes
-    } else {
-        cachedNodes
-    }
     val noNodesMessage = stringResource(R.string.network_error_no_nodes)
     val networkRepository = remember(viewModel) {
         NetworkRepository(ProxmoxNetworkApi { viewModel.getApiService() })
     }
     val activeNetworkRepository = repositoryOverride ?: networkRepository
     val networkViewModel: NetworkViewModel = composeViewModel(
-        key = "network-${normalizedInitialNodeName.orEmpty()}-${availableNodes.joinToString("|")}",
-        factory = remember(availableNodes, activeNetworkRepository, noNodesMessage, normalizedInitialNodeName) {
+        key = "network-$nodeName",
+        factory = remember(nodeName, activeNetworkRepository, noNodesMessage) {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     if (modelClass.isAssignableFrom(NetworkViewModel::class.java)) {
                         return NetworkViewModel(
-                            availableNodes = availableNodes,
+                            nodeName = nodeName,
                             repository = activeNetworkRepository,
-                            noNodesMessage = noNodesMessage,
-                            initialNodeName = normalizedInitialNodeName
+                            noNodesMessage = noNodesMessage
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -71,7 +60,6 @@ fun NetworkScreen(
         }
     )
     val uiState by networkViewModel.uiState.collectAsState()
-    var nodeMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(networkViewModel) {
         networkViewModel.loadNetworkInterfaces()
@@ -94,35 +82,11 @@ fun NetworkScreen(
                 },
                 actions = {
                     uiState.selectedNodeName?.let { selectedNode ->
-                        Box {
-                            TextButton(
-                                onClick = { nodeMenuExpanded = true },
-                                enabled = uiState.availableNodes.size > 1
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.network_node_label, selectedNode),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1
-                                )
-                                if (uiState.availableNodes.size > 1) {
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = nodeMenuExpanded,
-                                onDismissRequest = { nodeMenuExpanded = false }
-                            ) {
-                                uiState.availableNodes.forEach { nodeName ->
-                                    DropdownMenuItem(
-                                        text = { Text(nodeName) },
-                                        onClick = {
-                                            nodeMenuExpanded = false
-                                            networkViewModel.selectNode(nodeName)
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = stringResource(R.string.network_node_label, selectedNode),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
                     }
                     IconButton(
                         onClick = { networkViewModel.loadNetworkInterfaces(showLoading = false) },

@@ -144,7 +144,7 @@ fun NodeDetailScreen(
                     navController.navigate(Screen.Storage.createRoute(uiState.nodeName))
                 },
                 onOpenNetwork = {
-                    navController.navigate(Screen.NodeNetwork.createRoute(uiState.nodeName))
+                    navController.navigate(Screen.Network.createRoute(uiState.nodeName))
                 },
                 onOpenTasks = {
                     navController.navigate(Screen.NodeTasks.createRoute(uiState.nodeName))

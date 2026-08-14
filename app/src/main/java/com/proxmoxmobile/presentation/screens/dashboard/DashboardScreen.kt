@@ -371,7 +371,9 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         try {
-                            navController.navigate(Screen.Network.route)
+                            if (nodes.isNotEmpty()) {
+                                navController.navigate(Screen.Network.createRoute(nodes.first().node))
+                            }
                         } catch (e: Exception) {
                             Log.e("DashboardScreen", "Navigation error to Network", e)
                         }
@@ -427,7 +429,9 @@ fun DashboardScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         try {
-                            navController.navigate(Screen.Backups.route)
+                            if (nodes.isNotEmpty()) {
+                                navController.navigate(Screen.Backups.createRoute(nodes.first().node))
+                            }
                         } catch (e: Exception) {
                             Log.e("DashboardScreen", "Navigation error to Backups", e)
                         }

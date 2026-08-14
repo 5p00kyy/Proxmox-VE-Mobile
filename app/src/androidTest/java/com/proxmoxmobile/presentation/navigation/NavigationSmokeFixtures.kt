@@ -611,8 +611,8 @@ internal object NavigationSmokeFixtures {
             )
         }
 
-        override suspend fun abortTask(nodeName: String, upid: String): ApiResponse<Map<String, String>> {
-            return ApiResponse(mapOf("status" to "fixture-aborted"))
+        override suspend fun abortTask(nodeName: String, upid: String): ApiResponse<Unit?> {
+            return ApiResponse(null)
         }
     }
 }
