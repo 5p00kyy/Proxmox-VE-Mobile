@@ -1,6 +1,6 @@
 # Beta Smoke QA
 
-This document records manual validation evidence for the `v0.1.0-beta.*` track. Do not record private hostnames, public IPs, usernames, tokens, screenshots with sensitive data, or other environment details that should not be public.
+This document records manual validation evidence for the historical `v0.1.0-beta.*` track and the next PVE 8 candidate gate. Do not record private hostnames, public IPs, usernames, tokens, screenshots with sensitive data, or other environment details that should not be public.
 
 ## Public-Safe Evidence Template
 
@@ -37,6 +37,38 @@ This table is the readiness source used by `scripts/beta-qa-status.sh` and the f
 | Signed APK workflow result | External | Tag workflow must produce and attach a signed APK after the pre-tag readiness gate passes. | Required before publishing release; not counted by QA status script |
 
 The remaining tables below are validation backlog for improving confidence and planning the next development cycle. Pending rows below this section should not block `v0.1.0-beta.1` unless a failure exposes a concrete beta-breaking defect.
+
+## v0.2.0-beta.1 PVE 8 Release Readiness
+
+This is the selectable release-readiness section for the next continuation beta. It is intentionally all pending until a disposable PVE 8 lab records public-safe evidence. It does not claim that any row has passed, and PVE 9 is outside this gate.
+
+Use this section explicitly for candidate gating:
+
+```bash
+BETA_QA_STATUS_SECTION="v0.2.0-beta.1 PVE 8 Release Readiness" \
+  REQUIRE_COMPLETE=true ./scripts/beta-qa-status.sh
+```
+
+| Gate | Status | Public-safe PVE 8 evidence required | Release decision |
+| --- | --- | --- | --- |
+| Disposable lab and signed candidate APK | Pending | PVE 8 version, cluster topology class, APK type, Android API class, sanitized setup and cleanup confirmation | Required before candidate promotion |
+| Password and invalid-password authentication | Pending | Successful dashboard entry, rejected invalid credentials, no retained failed session | Required before candidate promotion |
+| API-token permissions and invalid token | Pending | Authenticated `/access/permissions` probe, restricted-token behavior, rejected invalid token without credential disclosure | Required before candidate promotion |
+| TFA challenge and OTP failure | Pending | TFA prompt, rejected invalid OTP, successful valid OTP, no secret values recorded | Required before candidate promotion |
+| TLS and release trust policy | Pending | Trusted HTTPS, valid self-signed pin, invalid pin rejection, signed APK trust-all guardrail | Required before candidate promotion |
+| Session expiry and HTTP 401 | Pending | Session returns to login, no stale node/task state, no request replay | Required before candidate promotion |
+| VM lifecycle and deletion guards | Pending | Start, shutdown, stop, reboot, stopped delete, running delete guard, one task per submission | Required before candidate promotion |
+| LXC lifecycle and deletion guards | Pending | Start, shutdown, stop, reboot, stopped delete, running delete guard, one task per submission | Required before candidate promotion |
+| VM snapshot operations | Pending | Create, rollback, delete, target identity review, terminal task and final state | Required before candidate promotion |
+| LXC snapshot operations | Pending | Create, rollback, delete, target identity review, terminal task and final state | Required before candidate promotion |
+| VM and LXC selected configuration edits | Pending | Current values, reviewed update, refreshed final value, denied-permission behavior | Required before candidate promotion |
+| VM and LXC migration | Pending | Source and target identity, online/offline behavior if exposed, terminal task and final placement | Required before candidate promotion |
+| VM and LXC creation | Pending | Real storage/template/bridge choices, review, collision and offline-node guards, cleanup | Required before candidate promotion |
+| Backup creation and deletion | Pending | QEMU and LXC backup tasks, archive visibility, protected-archive guard, cleanup | Required before candidate promotion |
+| QEMU and LXC guarded restore | Pending | Unused target VMID, storage validation, collision guard, terminal task, restored guest inspection and cleanup | Required before candidate promotion |
+| Task follow-up and failure presentation | Pending | Returned UPID opens task detail and log, terminal success and failure states are accurate | Required before candidate promotion |
+| Transport interruption during mutation | Pending | Server-side task count proves no duplicate destructive submission; UI reports a safe uncertain outcome | Required before candidate promotion |
+| Logout or server switch during task polling | Pending | Old task and node state do not appear in the replacement session | Required before candidate promotion |
 
 ## 2026-06-06 Android Studio Emulator Pass
 

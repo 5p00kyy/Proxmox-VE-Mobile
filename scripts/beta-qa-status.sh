@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 QA_DOC="${1:-docs/beta-smoke-qa.md}"
 REQUIRE_COMPLETE="${REQUIRE_COMPLETE:-false}"
 SCOPE="${BETA_QA_STATUS_SCOPE:-release}"
+SECTION="${BETA_QA_STATUS_SECTION:-First Beta Release Readiness}"
 
 if [[ "${1:-}" == "--require-complete" ]]; then
   QA_DOC="${2:-docs/beta-smoke-qa.md}"
@@ -24,10 +25,10 @@ fi
 if [[ "$SCOPE" == "release" ]]; then
   status_source="$(
     awk '
-      /^## First Beta Release Readiness$/ { in_section=1; next }
+      $0 == "## " section { in_section=1; next }
       /^## / && in_section { exit }
       in_section { print }
-    ' "$QA_DOC"
+    ' section="$SECTION" "$QA_DOC"
   )"
   if [[ -z "$status_source" ]]; then
     echo "Release readiness section not found in $QA_DOC"
@@ -44,6 +45,7 @@ blocked_count="$(grep -cE '^[|].*[|][[:space:]]*Blocked[[:space:]]*[|]' <<< "$st
 
 echo "Beta QA status from $QA_DOC"
 echo "Scope: $SCOPE"
+echo "Section: $SECTION"
 echo "Pending: $pending_count"
 echo "Pass: $pass_count"
 echo "Fail: $fail_count"
