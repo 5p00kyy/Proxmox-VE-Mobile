@@ -46,7 +46,7 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
         return retrofit.create(ProxmoxApiService::class.java)
     }
 
-    private fun createOkHttpClient(
+    internal fun createOkHttpClient(
         serverConfig: ServerConfig,
         auth: ProxmoxAuth,
         onUnauthorized: () -> Unit
@@ -83,7 +83,8 @@ class ProxmoxApiFactory : ProxmoxApiServiceFactory {
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
+            // Mutation requests must never be replayed after an uncertain transport failure.
+            .retryOnConnectionFailure(false)
 
         if (BuildConfig.DEBUG) {
             builder.addInterceptor(createLoggingInterceptor())
